@@ -1,5 +1,5 @@
 import type { LedgerEntry } from '../entities/LedgerEntry';
-import { calculateBalance } from '@/app/features/ledger/domain/utils/calculateBalance';
+import { calculateBalance } from './calculateBalance';
 
 
 const entries = [

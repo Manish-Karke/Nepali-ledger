@@ -1,0 +1,106 @@
+
+import type { AccountRepository } from '../../domain/repositories/AccountRepository';
+import type { LedgerEntryRepository } from '../../domain/repositories/LedgerEntryRepository';
+import type { LedgerEntry } from '../../domain/entities/LedgerEntry';
+import type { TransactionDraft } from '../drafts/TransactionDraft';
+
+type SaveTransactionInput = {
+  draft: TransactionDraft;
+  source: LedgerEntry['source'];
+};
+
+type SaveTransactionDependencies = {
+  accountRepository: AccountRepository;
+  ledgerEntryRepository: LedgerEntryRepository;
+  generateId: () => string;
+  getCurrentTime: () => number;
+};
+
+export type SaveTransactionResult =
+  | {
+      success: true;
+      entry: LedgerEntry;
+      alreadySaved: boolean;
+    }
+  | {
+      success: false;
+      error:
+        | 'ACCOUNT_NOT_FOUND'
+        | 'INVALID_AMOUNT'
+        | 'INVALID_DRAFT_ID'
+        | 'INVALID_TRANSACTION_DATE';
+    };
+
+export function createSaveTransactionUseCase(
+  dependencies: SaveTransactionDependencies,
+) {
+  return async (
+    input: SaveTransactionInput,
+  ): Promise<SaveTransactionResult> => {
+    const { draft, source } = input;
+
+    if (!draft.draftId.trim()) {
+      return { success: false, error: 'INVALID_DRAFT_ID' };
+    }
+
+    if (
+      !Number.isSafeInteger(draft.amountPaisa) ||
+      draft.amountPaisa <= 0
+    ) {
+      return { success: false, error: 'INVALID_AMOUNT' };
+    }
+
+    if (
+      !Number.isSafeInteger(draft.occurredAt) ||
+      draft.occurredAt <= 0
+    ) {
+      return { success: false, error: 'INVALID_TRANSACTION_DATE' };
+    }
+
+    // Check whether this draft has already been saved.
+    const existingEntry =
+      await dependencies.ledgerEntryRepository.findByDraftId(
+        draft.draftId,
+      );
+
+    if (existingEntry) {
+      return {
+        success: true,
+        entry: existingEntry,
+        alreadySaved: true,
+      };
+    }
+
+    // Confirm that the account still exists.
+    const account = await dependencies.accountRepository.findById(
+      draft.accountId,
+    );
+
+    if (!account) {
+      return { success: false, error: 'ACCOUNT_NOT_FOUND' };
+    }
+
+    const entry: LedgerEntry = {
+      id: dependencies.generateId(),
+      ledgerId: account.ledgerId,
+      accountId: account.id,
+      type: draft.type,
+      amountPaisa: draft.amountPaisa,
+      note: draft.note?.trim() || null,
+      occurredAt: draft.occurredAt,
+      createdAt: dependencies.getCurrentTime(),
+      source,
+    };
+
+    await dependencies.ledgerEntryRepository.save(
+      entry,
+      draft.draftId,
+    );
+
+    return {
+      success: true,
+      entry,
+      alreadySaved: false,
+    };
+  };
+}
