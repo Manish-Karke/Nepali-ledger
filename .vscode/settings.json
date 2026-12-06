@@ -1,7 +1,10 @@
 {
+  "terminal.integrated.defaultProfile.windows": "Command Prompt",
   "editor.codeActionsOnSave": {
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",
-    "source.sortMembers": "explicit"
+    "source.sortMembers": "explicit",
+    "editor.formatOnSave": true,
+    "files.trimTrailingWhitespace": true
   }
 }
