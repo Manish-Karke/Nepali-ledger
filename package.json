@@ -32,6 +32,7 @@
     "@babel/core": "7",
     "@react-native/metro-config": "0.88.1",
     "@types/react": "~19.3.0",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
   "scripts": {

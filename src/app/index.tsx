@@ -1,98 +1,128 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLanguage } from '../shared/localization/LanguageProvider';
 
 export default function HomeScreen() {
+  const { language, setLanguage, t } = useLanguage();
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>{t('appName')}</Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        <View style={styles.languageSwitch}>
+          <Pressable
+            onPress={() => void setLanguage('ne')}
+            style={[
+              styles.languageButton,
+              language === 'ne' && styles.selectedLanguage,
+            ]}
+          >
+            <Text>नेपाली</Text>
+          </Pressable>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+          <Pressable
+            onPress={() => void setLanguage('en')}
+            style={[
+              styles.languageButton,
+              language === 'en' && styles.selectedLanguage,
+            ]}
+          >
+            <Text>English</Text>
+          </Pressable>
+        </View>
+      </View>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      <Text style={styles.greeting}>{t('greeting')}</Text>
+      <Text style={styles.heading}>{t('dashboard')}</Text>
+
+      <View style={styles.card}>
+        <Text>{t('totalLent')}</Text>
+        <Text style={styles.amount}>रु 0</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text>{t('totalBorrowed')}</Text>
+        <Text style={styles.amount}>रु 0</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text>{t('people')}</Text>
+        <Text style={styles.amount}>0</Text>
+      </View>
+
+      <Text style={styles.heading}>{t('recentTransactions')}</Text>
+
+      <Pressable style={styles.addButton}>
+        <Text style={styles.addButtonText}>
+          + {t('addTransaction')}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
+    padding: 20,
+    paddingTop: 60,
+  },
+  header: {
     flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
   },
   title: {
-    textAlign: 'center',
+    fontSize: 22,
+    fontWeight: '700',
   },
-  code: {
-    textTransform: 'uppercase',
+  languageSwitch: {
+    flexDirection: 'row',
+    gap: 6,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  languageButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#E2E8F0',
+  },
+  selectedLanguage: {
+    backgroundColor: '#BFDBFE',
+  },
+  greeting: {
+    marginTop: 35,
+    fontSize: 16,
+    color: '#64748B',
+  },
+  heading: {
+    marginTop: 24,
+    marginBottom: 12,
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    padding: 20,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  amount: {
+    fontSize: 24,
+    fontWeight: '700',
+    marginTop: 8,
+  },
+  addButton: {
+    backgroundColor: '#2563EB',
+    padding: 16,
+    borderRadius: 12,
+    marginTop: 20,
+    alignItems: 'center',
+  },
+  addButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
