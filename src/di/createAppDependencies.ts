@@ -2,7 +2,8 @@
 import * as Crypto from 'expo-crypto';
 
 import { getDatabase } from '../core/database/database';
-
+import { createGetPersonDetailsUseCase } from
+    '../features/ledger/application/usecases/getPersonDetails';
 import { SqliteAccountRepository } from '../features/ledger/data/repositories/SqliteAccountRepository';
 import { SqliteLedgerEntryRepository } from '../features/ledger/data/repositories/SqliteLedgerEntryRepository';
 
@@ -18,8 +19,8 @@ export async function createAppDependencies() {
 
     const accountRepository = new SqliteAccountRepository(database);
     const updateAccount = createUpdateAccountUseCase({
-  accountRepository,
-});
+        accountRepository,
+    });
     const ledgerEntryRepository = new SqliteLedgerEntryRepository({
         database,
         generateId: () => Crypto.randomUUID(),
@@ -45,11 +46,15 @@ export async function createAppDependencies() {
         generateId: () => Crypto.randomUUID(),
         getCurrentTime: () => Date.now(),
     });
-    
+
 
     const getAccounts = createGetAccountsUseCase({
         accountRepository,
         ledgerId,
+    });
+    const getPersonDetails = createGetPersonDetailsUseCase({
+        accountRepository,
+        ledgerEntryRepository,
     });
     return {
         ledgerId,
@@ -59,6 +64,7 @@ export async function createAppDependencies() {
         createAccount,
         getAccounts,
         updateAccount,
+        getPersonDetails,
     };
 }
 

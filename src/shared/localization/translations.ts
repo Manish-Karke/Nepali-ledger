@@ -59,6 +59,14 @@ export const translations = {
         personUpdateFailed: 'व्यक्तिको विवरण अपडेट गर्न सकिएन।',
         invalidPersonName: 'कृपया व्यक्तिको नाम लेख्नुहोस्।',
         noSearchResults: 'कुनै व्यक्ति भेटिएन।',
+
+        personNotFound: 'व्यक्ति फेला परेन।',
+        owesYou: 'तपाईंलाई तिर्नुपर्ने रकम',
+        youOwe: 'तपाईंले तिर्नुपर्ने रकम',
+        settled: 'सबै हिसाब मिलेको छ',
+        totalRepaymentReceived: 'प्राप्त भुक्तानी',
+        totalRepaymentMade: 'गरिएको भुक्तानी',
+        transactionHistory: 'कारोबार इतिहास',
     },
 
     en: {
@@ -119,5 +127,13 @@ export const translations = {
         personUpdateFailed: 'Could not update person details.',
         invalidPersonName: 'Please enter a person name.',
         noSearchResults: 'No people found.',
+
+        personNotFound: 'Person not found.',
+        owesYou: 'This person owes you',
+        youOwe: 'You owe this person',
+        settled: 'All settled',
+        totalRepaymentReceived: 'Repayments received',
+        totalRepaymentMade: 'Repayments made',
+        transactionHistory: 'Transaction History',
     },
 } satisfies Record<AppLanguage, Record<string, string>>;
