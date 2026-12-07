@@ -1,26 +1,14 @@
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
-import { appDependencies } from '@/di/appDependencies';
+import { useAppDependencies } from '@/di/AppDependenciesProvider';
 
 import type { DashboardSummary } from '../../application/usecases/getDashboardSummary';
 import { createGetDashboardSummaryUseCase } from '../../application/usecases/getDashboardSummary';
 
 import type { RecentTransaction } from '../../application/usecases/getRecentTransactions';
 import { createGetRecentTransactionsUseCase } from '../../application/usecases/getRecentTransactions';
-
-const getDashboardSummary = createGetDashboardSummaryUseCase({
-  accountRepository: appDependencies.accountRepository,
-  ledgerEntryRepository: appDependencies.ledgerEntryRepository,
-  ledgerId: appDependencies.ledgerId,
-});
-
-const getRecentTransactions = createGetRecentTransactionsUseCase({
-  accountRepository: appDependencies.accountRepository,
-  ledgerEntryRepository: appDependencies.ledgerEntryRepository,
-  ledgerId: appDependencies.ledgerId,
-});
 
 const INITIAL_SUMMARY: DashboardSummary = {
   totalLentPaisa: 0,
@@ -33,6 +21,12 @@ const INITIAL_SUMMARY: DashboardSummary = {
 };
 
 export function useDashboardViewModel() {
+  const {
+    accountRepository,
+    ledgerEntryRepository,
+    ledgerId,
+  } = useAppDependencies();
+
   const [summary, setSummary] =
     useState<DashboardSummary>(INITIAL_SUMMARY);
 
@@ -43,6 +37,19 @@ export function useDashboardViewModel() {
   const [error, setError] = useState<string | null>(null);
 
   const hasLoaded = useRef(false);
+
+  const { getDashboardSummary, getRecentTransactions } = useMemo(() => ({
+    getDashboardSummary: createGetDashboardSummaryUseCase({
+      accountRepository,
+      ledgerEntryRepository,
+      ledgerId,
+    }),
+    getRecentTransactions: createGetRecentTransactionsUseCase({
+      accountRepository,
+      ledgerEntryRepository,
+      ledgerId,
+    }),
+  }), [accountRepository, ledgerEntryRepository, ledgerId]);
 
   const reload = useCallback(async () => {
     if (!hasLoaded.current) {
@@ -66,7 +73,7 @@ export function useDashboardViewModel() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [getDashboardSummary, getRecentTransactions]);
 
   useFocusEffect(
     useCallback(() => {

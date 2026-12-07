@@ -1,7 +1,7 @@
 
 import { useLocalSearchParams, router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-
+import { useAppDependencies } from '@/di/AppDependenciesProvider';
 import type { TransactionDraft } from '../features/ledger/application/drafts/TransactionDraft';
 import { useState } from 'react';
 import { appDependencies } from '@/di/appDependencies';
@@ -12,9 +12,9 @@ const TYPE_LABELS = {
     REPAYMENT_RECEIVED: 'फिर्ता पाएको',
     REPAYMENT_MADE: 'फिर्ता दिएको',
 };
-
 export default function ConfirmTransactionScreen() {
     const [isSaving, setIsSaving] = useState(false);
+    const { saveTransaction } = useAppDependencies();
     const { draft: draftParam } = useLocalSearchParams<{
         draft: string;
     }>();
@@ -46,7 +46,7 @@ export default function ConfirmTransactionScreen() {
         setIsSaving(true);
 
         try {
-            const result = await appDependencies.saveTransaction({
+            const result = await saveTransaction({
                 draft,
                 source: 'MANUAL',
             });
