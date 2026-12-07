@@ -1,27 +1,71 @@
+
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RecentTransaction } from '../../application/usecases/getRecentTransactions';
+import { formatPaisa } from '../../../../shared/utils/formatPaisa';
 
-const TYPE_LABELS = {
-  LENT: 'दिएको',
-  BORROWED: 'लिएको',
-  REPAYMENT_RECEIVED: 'फिर्ता पाएको',
-  REPAYMENT_MADE: 'फिर्ता दिएको',
+type Props = {
+  transaction: RecentTransaction;
+  language: 'ne' | 'en';
+  labels: {
+    lent: string;
+    borrowed: string;
+    repaymentReceived: string;
+    repaymentMade: string;
+  };
 };
 
 export function RecentTransactionItem({
   transaction,
-}: {
-  transaction: RecentTransaction;
-}) {
+  language,
+  labels,
+}: Props) {
+  const typeLabel = {
+    LENT: labels.lent,
+    BORROWED: labels.borrowed,
+    REPAYMENT_RECEIVED: labels.repaymentReceived,
+    REPAYMENT_MADE: labels.repaymentMade,
+  }[transaction.type];
+
+  const isPositive =
+    transaction.type === 'LENT' ||
+    transaction.type === 'REPAYMENT_MADE';
+
+  const formattedDate = new Intl.DateTimeFormat(
+    language === 'ne' ? 'ne-NP' : 'en-NP',
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    },
+  ).format(new Date(transaction.occurredAt));
+
   return (
     <View style={styles.item}>
-      <View>
-        <Text style={styles.personName}>{transaction.personName}</Text>
-        <Text style={styles.type}>{TYPE_LABELS[transaction.type]}</Text>
+      <View style={styles.details}>
+        <Text style={styles.personName}>
+          {transaction.personName}
+        </Text>
+
+        <Text style={styles.type}>
+          {typeLabel} · {formattedDate}
+        </Text>
+
+        {transaction.note ? (
+          <Text style={styles.note} numberOfLines={1}>
+            {transaction.note}
+          </Text>
+        ) : null}
       </View>
-      <Text style={styles.amount}>
-        रु {(transaction.amountPaisa / 100).toLocaleString()}
+
+      <Text
+        style={[
+          styles.amount,
+          isPositive ? styles.positive : styles.negative,
+        ]}
+      >
+        {isPositive ? '+' : '−'}
+        {formatPaisa(transaction.amountPaisa, language)}
       </Text>
     </View>
   );
@@ -36,6 +80,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
+  },
+  details: {
+    flex: 1,
   },
   personName: {
     fontSize: 16,
@@ -45,8 +93,18 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 4,
   },
+  note: {
+    color: '#64748B',
+    marginTop: 4,
+  },
   amount: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
+  },
+  positive: {
+    color: '#15803D',
+  },
+  negative: {
+    color: '#DC2626',
   },
 });

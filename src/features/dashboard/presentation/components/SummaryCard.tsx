@@ -1,22 +1,31 @@
+
 import { StyleSheet, Text, View } from 'react-native';
 
-type SummaryCardProps = {
-  title: string;
-  amountPaisa?: number;
-  value?: string;
-};
+import { formatPaisa } from '../../../../shared/utils/formatPaisa';
 
-export function SummaryCard({
-  title,
-  amountPaisa,
-  value,
-}: SummaryCardProps) {
+type SummaryCardProps =
+  | {
+      title: string;
+      kind: 'amount';
+      amountPaisa: number;
+      language: 'ne' | 'en';
+    }
+  | {
+      title: string;
+      kind: 'count';
+      value: number;
+    };
+
+export function SummaryCard(props: SummaryCardProps) {
+  const displayValue =
+    props.kind === 'amount'
+      ? formatPaisa(props.amountPaisa, props.language)
+      : props.value.toLocaleString();
+
   return (
     <View style={styles.card}>
-      <Text>{title}</Text>
-      <Text style={styles.amount}>
-        {value ?? `रु ${((amountPaisa ?? 0) / 100).toLocaleString()}`}
-      </Text>
+      <Text style={styles.title}>{props.title}</Text>
+      <Text style={styles.amount}>{displayValue}</Text>
     </View>
   );
 }
@@ -27,6 +36,9 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 12,
     marginBottom: 12,
+  },
+  title: {
+    color: '#64748B',
   },
   amount: {
     fontSize: 24,

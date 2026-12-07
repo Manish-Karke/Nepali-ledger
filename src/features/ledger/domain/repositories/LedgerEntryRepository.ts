@@ -1,12 +1,20 @@
-
 import type { LedgerEntry } from '../entities/LedgerEntry';
 
 export interface LedgerEntryRepository {
-  save(entry: LedgerEntry, draftId: string): Promise<void>;
+    save(
+        entry: LedgerEntry,
+        draftId: string,
+    ): Promise<void>;
 
-  findByDraftId(draftId: string): Promise<LedgerEntry | null>;
+    findByDraftId(
+        draftId: string,
+    ): Promise<LedgerEntry | null>;
 
-  findByAccountId(accountId: string): Promise<LedgerEntry[]>;
+    findByAccountId(
+        accountId: string,
+    ): Promise<LedgerEntry[]>;
 
-  findAll(): Promise<LedgerEntry[]>;
+    findByLedgerId(
+        ledgerId: string,
+    ): Promise<LedgerEntry[]>;
 }

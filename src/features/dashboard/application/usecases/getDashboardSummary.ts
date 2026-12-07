@@ -1,39 +1,75 @@
+
+import type { AccountRepository } from '../../../ledger/domain/repositories/AccountRepository';
 import type { LedgerEntryRepository } from '../../../ledger/domain/repositories/LedgerEntryRepository';
 
 export type DashboardSummary = {
   totalLentPaisa: number;
   totalBorrowedPaisa: number;
+  totalRepaymentReceivedPaisa: number;
+  totalRepaymentMadePaisa: number;
+  netOutstandingPaisa: number;
   peopleCount: number;
+  transactionCount: number;
 };
 
-export type GetDashboardSummaryDependencies = {
+type Dependencies = {
+  accountRepository: AccountRepository;
   ledgerEntryRepository: LedgerEntryRepository;
+  ledgerId: string;
 };
 
 export function createGetDashboardSummaryUseCase(
-  dependencies: GetDashboardSummaryDependencies,
+  dependencies: Dependencies,
 ) {
   return async (): Promise<DashboardSummary> => {
-    const entries = await dependencies.ledgerEntryRepository.findAll();
+    const [accounts, entries] = await Promise.all([
+      dependencies.accountRepository.findByLedgerId(
+        dependencies.ledgerId,
+      ),
+      dependencies.ledgerEntryRepository.findByLedgerId(
+        dependencies.ledgerId,
+      ),
+    ]);
 
     let totalLentPaisa = 0;
     let totalBorrowedPaisa = 0;
-    const accountIds = new Set<string>();
+    let totalRepaymentReceivedPaisa = 0;
+    let totalRepaymentMadePaisa = 0;
 
     for (const entry of entries) {
-      accountIds.add(entry.accountId);
+      switch (entry.type) {
+        case 'LENT':
+          totalLentPaisa += entry.amountPaisa;
+          break;
 
-      if (entry.type === 'LENT') {
-        totalLentPaisa += entry.amountPaisa;
-      } else if (entry.type === 'BORROWED') {
-        totalBorrowedPaisa += entry.amountPaisa;
+        case 'BORROWED':
+          totalBorrowedPaisa += entry.amountPaisa;
+          break;
+
+        case 'REPAYMENT_RECEIVED':
+          totalRepaymentReceivedPaisa += entry.amountPaisa;
+          break;
+
+        case 'REPAYMENT_MADE':
+          totalRepaymentMadePaisa += entry.amountPaisa;
+          break;
       }
     }
+
+    const netOutstandingPaisa =
+      totalLentPaisa +
+      totalRepaymentMadePaisa -
+      totalBorrowedPaisa -
+      totalRepaymentReceivedPaisa;
 
     return {
       totalLentPaisa,
       totalBorrowedPaisa,
-      peopleCount: accountIds.size,
+      totalRepaymentReceivedPaisa,
+      totalRepaymentMadePaisa,
+      netOutstandingPaisa,
+      peopleCount: accounts.length,
+      transactionCount: entries.length,
     };
   };
 }

@@ -1,15 +1,38 @@
+
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { useLanguage } from '../../../../shared/localization/LanguageProvider';
+
 import { RecentTransactionItem } from '../components/RecentTransactionItem';
 import { SummaryCard } from '../components/SummaryCard';
+import { DashboardEmptyState } from '../components/DashboardEmptyState';
 import { useDashboardViewModel } from '../viewmodels/useDashboardViewModel';
 
 export default function DashboardScreen() {
   const { language, setLanguage, t } = useLanguage();
-  const { summary, recentTransactions, isLoading } =
-    useDashboardViewModel();
+
+  const {
+    summary,
+    recentTransactions,
+    isLoading,
+    error,
+    reload,
+  } = useDashboardViewModel();
+
+  const transactionLabels = {
+    lent: t('transactionLent'),
+    borrowed: t('transactionBorrowed'),
+    repaymentReceived: t('transactionRepaymentReceived'),
+    repaymentMade: t('transactionRepaymentMade'),
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -43,29 +66,62 @@ export default function DashboardScreen() {
       <Text style={styles.heading}>{t('dashboard')}</Text>
 
       <SummaryCard
+        kind="amount"
         title={t('totalLent')}
         amountPaisa={summary.totalLentPaisa}
+        language={language}
       />
+
       <SummaryCard
+        kind="amount"
         title={t('totalBorrowed')}
         amountPaisa={summary.totalBorrowedPaisa}
-      />
-      <SummaryCard
-        title={t('people')}
-        value={String(summary.peopleCount)}
+        language={language}
       />
 
-      <Text style={styles.heading}>{t('recentTransactions')}</Text>
+      <SummaryCard
+        kind="amount"
+        title={t('netOutstanding')}
+        amountPaisa={summary.netOutstandingPaisa}
+        language={language}
+      />
+
+      <SummaryCard
+        kind="count"
+        title={t('people')}
+        value={summary.peopleCount}
+      />
+
+      <Text style={styles.heading}>
+        {t('recentTransactions')}
+      </Text>
 
       {isLoading ? (
-        <Text style={styles.emptyText}>...</Text>
+        <ActivityIndicator size="large" />
+      ) : error ? (
+        <View style={styles.errorContainer}>
+          <Text style={styles.errorText}>
+            {t('dashboardLoadError')}
+          </Text>
+
+          <Pressable onPress={() => void reload()}>
+            <Text style={styles.retryText}>
+              {t('retry')}
+            </Text>
+          </Pressable>
+        </View>
       ) : recentTransactions.length === 0 ? (
-        <Text style={styles.emptyText}>{t('recentTransactions')}</Text>
+        <DashboardEmptyState
+          title={t('noTransactions')}
+          description={t('noTransactionsDescription')}
+        />
       ) : (
         recentTransactions.map((transaction) => (
           <RecentTransactionItem
             key={transaction.id}
             transaction={transaction}
+            language={language}
+            labels={transactionLabels}
           />
         ))
       )}
@@ -122,8 +178,18 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
   },
-  emptyText: {
-    color: '#64748B',
+  errorContainer: {
+    padding: 16,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 12,
+  },
+  errorText: {
+    color: '#991B1B',
+  },
+  retryText: {
+    color: '#2563EB',
+    fontWeight: '700',
+    marginTop: 12,
   },
   addButton: {
     backgroundColor: '#2563EB',

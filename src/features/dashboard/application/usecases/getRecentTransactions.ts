@@ -1,3 +1,4 @@
+
 import type { AccountRepository } from '../../../ledger/domain/repositories/AccountRepository';
 import type { LedgerEntryRepository } from '../../../ledger/domain/repositories/LedgerEntryRepository';
 import type { TransactionType } from '../../../ledger/domain/types/TransactionType';
@@ -11,39 +12,57 @@ export type RecentTransaction = {
   occurredAt: number;
 };
 
-export type GetRecentTransactionsDependencies = {
+type Dependencies = {
   accountRepository: AccountRepository;
   ledgerEntryRepository: LedgerEntryRepository;
+  ledgerId: string;
 };
 
 export function createGetRecentTransactionsUseCase(
-  dependencies: GetRecentTransactionsDependencies,
+  dependencies: Dependencies,
 ) {
   return async (limit = 5): Promise<RecentTransaction[]> => {
-    const entries = await dependencies.ledgerEntryRepository.findAll();
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new Error('Limit must be a positive integer.');
+    }
+
+    const entries =
+      await dependencies.ledgerEntryRepository.findByLedgerId(
+        dependencies.ledgerId,
+      );
+
     const sortedEntries = [...entries]
-      .sort((left, right) =>
-        right.occurredAt - left.occurredAt ||
-        right.createdAt - left.createdAt,
+      .sort(
+        (left, right) =>
+          right.occurredAt - left.occurredAt ||
+          right.createdAt - left.createdAt,
       )
       .slice(0, limit);
 
-    const transactions = await Promise.all(
-      sortedEntries.map(async (entry) => {
-        const account =
-          await dependencies.accountRepository.findById(entry.accountId);
+    const accountIds = [
+      ...new Set(sortedEntries.map((entry) => entry.accountId)),
+    ];
 
-        return {
-          id: entry.id,
-          personName: account?.name ?? 'अज्ञात व्यक्ति',
-          amountPaisa: entry.amountPaisa,
-          type: entry.type,
-          note: entry.note,
-          occurredAt: entry.occurredAt,
-        };
-      }),
+    const accounts = await Promise.all(
+      accountIds.map((id) =>
+        dependencies.accountRepository.findById(id),
+      ),
     );
 
-    return transactions;
+    const accountNames = new Map(
+      accounts
+        .filter((account) => account !== null)
+        .map((account) => [account.id, account.name]),
+    );
+
+    return sortedEntries.map((entry) => ({
+      id: entry.id,
+      personName:
+        accountNames.get(entry.accountId) ?? 'Unknown person',
+      amountPaisa: entry.amountPaisa,
+      type: entry.type,
+      note: entry.note,
+      occurredAt: entry.occurredAt,
+    }));
   };
 }

@@ -1,4 +1,3 @@
-
 import * as Crypto from 'expo-crypto';
 
 import { InMemoryAccountRepository } from '../features/ledger/data/repositories/InMemoryAccountRepository';
@@ -8,6 +7,8 @@ import { MOCK_ACCOUNTS } from '../features/ledger/data/seed/mockAccounts';
 import { createSaveTransactionUseCase } from '../features/ledger/application/usecases/saveTransaction';
 
 export function createAppDependencies() {
+  const ledgerId = 'default-ledger';
+
   const accountRepository = new InMemoryAccountRepository(
     MOCK_ACCOUNTS,
   );
@@ -23,6 +24,7 @@ export function createAppDependencies() {
   });
 
   return {
+    ledgerId,
     accountRepository,
     ledgerEntryRepository,
     saveTransaction,
