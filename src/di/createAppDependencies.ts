@@ -8,7 +8,8 @@ import { SqliteLedgerEntryRepository } from '../features/ledger/data/repositorie
 
 import { createSaveTransactionUseCase } from '../features/ledger/application/usecases/saveTransaction';
 import { MOCK_ACCOUNTS } from '@/features/ledger/data/seed/mockAccounts';
-
+import { createCreateAccountUseCase } from '../features/ledger/application/usecases/createAccount';
+import { createGetAccountsUseCase } from '../features/ledger/application/usecases/getAccounts';
 export async function createAppDependencies() {
     const database = await getDatabase();
 
@@ -35,12 +36,24 @@ export async function createAppDependencies() {
         generateId: () => Crypto.randomUUID(),
         getCurrentTime: () => Date.now(),
     });
+    const createAccount = createCreateAccountUseCase({
+        accountRepository,
+        ledgerId,
+        generateId: () => Crypto.randomUUID(),
+        getCurrentTime: () => Date.now(),
+    });
 
+    const getAccounts = createGetAccountsUseCase({
+        accountRepository,
+        ledgerId,
+    });
     return {
         ledgerId,
         accountRepository,
         ledgerEntryRepository,
         saveTransaction,
+        createAccount,
+        getAccounts,
     };
 }
 

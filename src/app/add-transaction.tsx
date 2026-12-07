@@ -1,249 +1,342 @@
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { router } from 'expo-router';
-import { createTransactionDraftUseCase } from
-    '../features/ledger/application/usecases/createTransactionDraft';
-import type { TransactionType } from '../features/ledger/domain/types/TransactionType';
-import type { Account } from
-    '../features/ledger/domain/entities/Account';
+import { router, useFocusEffect } from 'expo-router';
 import * as Crypto from 'expo-crypto';
-const MOCK_ACCOUNTS: Account[] = [
-    {
-        id: 'ram-1',
-        ledgerId: 'default-ledger',
-        name: 'राम श्रेष्ठ',
-        normalizedName: 'राम श्रेष्ठ',
-        createdAt: Date.now(),
-    },
-    {
-        id: 'sita-1',
-        ledgerId: 'default-ledger',
-        name: 'सीता शर्मा',
-        normalizedName: 'सीता शर्मा',
-        createdAt: Date.now(),
-    },
-    {
-        id: 'hari-1',
-        ledgerId: 'default-ledger',
-        name: 'हरि थापा',
-        normalizedName: 'हरि थापा',
-        createdAt: Date.now(),
-    },
-];
+
+import { useAppDependencies } from '@/di/AppDependenciesProvider';
+import { useLanguage } from '@/shared/localization/LanguageProvider';
+
+import { createTransactionDraftUseCase } from '../features/ledger/application/usecases/createTransactionDraft';
+import type { TransactionType } from '../features/ledger/domain/types/TransactionType';
+import type { Account } from '../features/ledger/domain/entities/Account';
 
 const TRANSACTION_TYPES: {
-    value: TransactionType;
-    label: string;
+  value: TransactionType;
+  labelKey:
+    | 'transactionLent'
+    | 'transactionBorrowed'
+    | 'transactionRepaymentReceived'
+    | 'transactionRepaymentMade';
 }[] = [
-        { value: 'LENT', label: 'दिएको' },
-        { value: 'BORROWED', label: 'लिएको' },
-        { value: 'REPAYMENT_RECEIVED', label: 'फिर्ता पाएको' },
-        { value: 'REPAYMENT_MADE', label: 'फिर्ता दिएको' },
-    ];
-
-type DraftError =
-    | 'ACCOUNT_REQUIRED'
-    | 'INVALID_AMOUNT'
-    | 'INVALID_TRANSACTION_TYPE';
-
-const errorMessages: Record<DraftError, string> = {
-    ACCOUNT_REQUIRED: 'कृपया व्यक्ति छान्नुहोस्।',
-    INVALID_AMOUNT: 'कृपया सही रकम राख्नुहोस्।',
-    INVALID_TRANSACTION_TYPE: 'कारोबारको प्रकार सही छैन।',
-};
+  { value: 'LENT', labelKey: 'transactionLent' },
+  { value: 'BORROWED', labelKey: 'transactionBorrowed' },
+  { value: 'REPAYMENT_RECEIVED', labelKey: 'transactionRepaymentReceived' },
+  { value: 'REPAYMENT_MADE', labelKey: 'transactionRepaymentMade' },
+];
 
 const createDraft = createTransactionDraftUseCase({
-    generateId: () => Crypto.randomUUID(),
-    getCurrentTime: () => Date.now(),
+  generateId: () => Crypto.randomUUID(),
+  getCurrentTime: () => Date.now(),
 });
 
 export default function AddTransactionScreen() {
-    const [accountId, setAccountId] = useState<string | null>(null);
-    const [amount, setAmount] = useState('');
-    const [type, setType] = useState<TransactionType>('LENT');
-    const [note, setNote] = useState('');
-    const [error, setError] = useState<string | null>(null);
+  const { getAccounts } = useAppDependencies();
+  const { t } = useLanguage();
 
-    function handleReview() {
-        const selectedAccount =
-            MOCK_ACCOUNTS.find((account) => account.id === accountId) ?? null;
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [amount, setAmount] = useState('');
+  const [type, setType] = useState<TransactionType>('LENT');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-        const result = createDraft({
-            account: selectedAccount,
-            amount,
-            type,
-            note,
-        });
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
-        if (!result.success) {
-            setError(errorMessages[result.error]);
-            return;
+      async function loadPeople() {
+        setIsLoading(true);
+        setLoadFailed(false);
+
+        try {
+          const result = await getAccounts();
+
+          if (active) {
+            setAccounts(result);
+
+            setAccountId((currentId) =>
+              currentId && result.some((item) => item.id === currentId)
+                ? currentId
+                : null,
+            );
+          }
+        } catch (cause) {
+          console.error('Loading transaction accounts failed:', cause);
+
+          if (active) {
+            setLoadFailed(true);
+          }
+        } finally {
+          if (active) {
+            setIsLoading(false);
+          }
         }
+      }
 
-        setError(null);
+      void loadPeople();
 
-        router.push({
-            pathname: '/confirm-transaction',
-            params: {
-                draft: JSON.stringify(result.draft),
-            },
-        });
+      return () => {
+        active = false;
+      };
+    }, [getAccounts]),
+  );
+
+  function handleReview() {
+    const selectedAccount =
+      accounts.find((account) => account.id === accountId) ?? null;
+
+    const result = createDraft({
+      account: selectedAccount,
+      amount,
+      type,
+      note,
+    });
+
+    if (!result.success) {
+      const messages: Record<string, string> = {
+        ACCOUNT_REQUIRED: t('accountRequired'),
+        INVALID_AMOUNT: t('invalidAmount'),
+        INVALID_TRANSACTION_TYPE: t('invalidTransactionType'),
+      };
+
+      setError(messages[result.error] ?? t('invalidAmount'));
+      return;
     }
 
-    return (
-        <ScrollView contentContainerStyle={styles.container}>
-            <View style={styles.header}>
-                <Pressable onPress={() => router.back()}>
-                    <Text style={styles.back}>← पछाडि</Text>
-                </Pressable>
+    setError(null);
 
-                <Text style={styles.title}>नयाँ कारोबार</Text>
-            </View>
+    router.push({
+      pathname: '/confirm-transaction',
+      params: {
+        draft: JSON.stringify(result.draft),
+      },
+    });
+  }
 
-            <Text style={styles.label}>व्यक्ति छान्नुहोस्</Text>
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()}>
+          <Text style={styles.back}>← {t('back')}</Text>
+        </Pressable>
 
-            {MOCK_ACCOUNTS.map((account) => (
-                <Pressable
-                    key={account.id}
-                    onPress={() => setAccountId(account.id)}
-                    style={[
-                        styles.accountOption,
-                        accountId === account.id && styles.selectedOption,
-                    ]}
-                >
-                    <Text>{account.name}</Text>
-                    {accountId === account.id && <Text>✓</Text>}
-                </Pressable>
-            ))}
+        <Text style={styles.title}>{t('addTransaction')}</Text>
+      </View>
 
-            <Text style={styles.label}>कारोबारको प्रकार</Text>
+      <View style={styles.peopleHeader}>
+        <Text style={styles.label}>{t('selectPerson')}</Text>
 
-            <View style={styles.typeGrid}>
-                {TRANSACTION_TYPES.map((item) => (
-                    <Pressable
-                        key={item.value}
-                        onPress={() => setType(item.value)}
-                        style={[
-                            styles.typeOption,
-                            type === item.value && styles.selectedOption,
-                        ]}
-                    >
-                        <Text>{item.label}</Text>
-                    </Pressable>
-                ))}
-            </View>
+        <Pressable onPress={() => router.push('/people')}>
+          <Text style={styles.link}>{t('peopleTitle')}</Text>
+        </Pressable>
+      </View>
 
-            <Text style={styles.label}>रकम (रुपैयाँ)</Text>
+      {isLoading ? (
+        <ActivityIndicator size="large" />
+      ) : loadFailed ? (
+        <Pressable onPress={() => router.replace('/add-transaction')}>
+          <Text style={styles.error}>{t('personLoadFailed')}</Text>
+        </Pressable>
+      ) : accounts.length === 0 ? (
+        <View style={styles.empty}>
+          <Text>{t('noPeople')}</Text>
 
-            <TextInput
-                value={amount}
-                onChangeText={setAmount}
-                placeholder="उदाहरण: 500"
-                keyboardType="decimal-pad"
-                style={styles.input}
-            />
+          <Pressable
+            style={styles.addPersonButton}
+            onPress={() => router.push('/add-person')}
+          >
+            <Text style={styles.buttonText}>{t('addPerson')}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        accounts.map((account) => (
+          <Pressable
+            key={account.id}
+            onPress={() => setAccountId(account.id)}
+            style={[
+              styles.accountOption,
+              accountId === account.id && styles.selectedOption,
+            ]}
+          >
+            <Text style={styles.accountName}>{account.name}</Text>
 
-            <Text style={styles.label}>कैफियत (ऐच्छिक)</Text>
+            {accountId === account.id && (
+              <Text style={styles.selectedMark}>✓</Text>
+            )}
+          </Pressable>
+        ))
+      )}
 
-            <TextInput
-                value={note}
-                onChangeText={setNote}
-                placeholder="केही लेख्नुहोस्..."
-                style={[styles.input, styles.noteInput]}
-                multiline
-            />
+      <Text style={styles.label}>{t('transactionType')}</Text>
 
-            {error && <Text style={styles.error}>{error}</Text>}
+      <View style={styles.typeGrid}>
+        {TRANSACTION_TYPES.map((item) => (
+          <Pressable
+            key={item.value}
+            onPress={() => setType(item.value)}
+            style={[
+              styles.typeOption,
+              type === item.value && styles.selectedOption,
+            ]}
+          >
+            <Text>{t(item.labelKey)}</Text>
+          </Pressable>
+        ))}
+      </View>
 
-            <Pressable style={styles.button} onPress={handleReview}>
-                <Text style={styles.buttonText}>कारोबार समीक्षा गर्नुहोस्</Text>
-            </Pressable>
-        </ScrollView>
-    );
+      <Text style={styles.label}>{t('amount')}</Text>
+
+      <TextInput
+        value={amount}
+        onChangeText={setAmount}
+        placeholder="500"
+        keyboardType="decimal-pad"
+        style={styles.input}
+      />
+
+      <Text style={styles.label}>{t('note')}</Text>
+
+      <TextInput
+        value={note}
+        onChangeText={setNote}
+        placeholder={t('notePlaceholder')}
+        style={[styles.input, styles.noteInput]}
+        multiline
+      />
+
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      <Pressable
+        style={[
+          styles.button,
+          (isLoading || loadFailed || accounts.length === 0) &&
+            styles.disabled,
+        ]}
+        onPress={handleReview}
+        disabled={isLoading || loadFailed || accounts.length === 0}
+      >
+        <Text style={styles.buttonText}>{t('reviewTransaction')}</Text>
+      </Pressable>
+    </ScrollView>
+  );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flexGrow: 1,
-        backgroundColor: '#F8FAFC',
-        padding: 20,
-        paddingTop: 55,
-    },
-    header: {
-        marginBottom: 28,
-    },
-    back: {
-        color: '#2563EB',
-        marginBottom: 18,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '700',
-    },
-    label: {
-        fontSize: 15,
-        fontWeight: '600',
-        marginTop: 22,
-        marginBottom: 10,
-    },
-    accountOption: {
-        backgroundColor: '#FFFFFF',
-        padding: 16,
-        borderRadius: 10,
-        marginBottom: 8,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-    },
-    typeGrid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 10,
-    },
-    typeOption: {
-        width: '48%',
-        backgroundColor: '#FFFFFF',
-        padding: 16,
-        borderRadius: 10,
-    },
-    selectedOption: {
-        borderWidth: 1.5,
-        borderColor: '#2563EB',
-        backgroundColor: '#EFF6FF',
-    },
-    input: {
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1,
-        borderColor: '#CBD5E1',
-        borderRadius: 10,
-        padding: 15,
-        fontSize: 17,
-    },
-    noteInput: {
-        minHeight: 90,
-        textAlignVertical: 'top',
-    },
-    error: {
-        color: '#DC2626',
-        marginTop: 12,
-    },
-    button: {
-        backgroundColor: '#2563EB',
-        borderRadius: 12,
-        padding: 17,
-        alignItems: 'center',
-        marginTop: 28,
-        marginBottom: 30,
-    },
-    buttonText: {
-        color: '#FFFFFF',
-        fontWeight: '600',
-    },
+  container: {
+    flexGrow: 1,
+    backgroundColor: '#F8FAFC',
+    padding: 20,
+    paddingTop: 55,
+  },
+  header: {
+    marginBottom: 28,
+  },
+  back: {
+    color: '#2563EB',
+    marginBottom: 18,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  peopleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  label: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 22,
+    marginBottom: 10,
+  },
+  link: {
+    color: '#2563EB',
+    fontWeight: '600',
+  },
+  accountOption: {
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+    borderRadius: 10,
+    marginBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  accountName: {
+    fontSize: 16,
+  },
+  selectedMark: {
+    color: '#2563EB',
+    fontWeight: '700',
+  },
+  typeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  typeOption: {
+    width: '48%',
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+    borderRadius: 10,
+  },
+  selectedOption: {
+    borderWidth: 1.5,
+    borderColor: '#2563EB',
+    backgroundColor: '#EFF6FF',
+  },
+  input: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    padding: 15,
+    fontSize: 17,
+  },
+  noteInput: {
+    minHeight: 90,
+    textAlignVertical: 'top',
+  },
+  empty: {
+    padding: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  addPersonButton: {
+    backgroundColor: '#2563EB',
+    padding: 13,
+    borderRadius: 10,
+    marginTop: 16,
+  },
+  error: {
+    color: '#DC2626',
+    marginTop: 12,
+  },
+  button: {
+    backgroundColor: '#2563EB',
+    borderRadius: 12,
+    padding: 17,
+    alignItems: 'center',
+    marginTop: 28,
+    marginBottom: 30,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
 });
