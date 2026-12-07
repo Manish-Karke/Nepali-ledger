@@ -9,6 +9,11 @@ type Dependencies = {
   ledgerId: string;
 };
 
+type CreateAccountInput = {
+  name: string;
+  phoneNumber?: string | null;
+};
+
 export type CreateAccountResult =
   | { success: true; account: Account }
   | { success: false; error: 'INVALID_NAME' };
@@ -16,8 +21,13 @@ export type CreateAccountResult =
 export function createCreateAccountUseCase(
   dependencies: Dependencies,
 ) {
-  return async (input: { name: string }): Promise<CreateAccountResult> => {
-    const name = input.name.trim().normalize('NFC').replace(/\s+/g, ' ');
+  return async (
+    input: CreateAccountInput,
+  ): Promise<CreateAccountResult> => {
+    const name = input.name
+      .trim()
+      .normalize('NFC')
+      .replace(/\s+/g, ' ');
 
     if (!name) {
       return { success: false, error: 'INVALID_NAME' };
@@ -25,11 +35,11 @@ export function createCreateAccountUseCase(
 
     const account: Account = {
       id: dependencies.generateId(),
-      ledgerId: 'default-ledger',
+      ledgerId: dependencies.ledgerId,
       name,
       normalizedName: name.toLocaleLowerCase(),
       createdAt: dependencies.getCurrentTime(),
-      
+      phoneNumber: input.phoneNumber?.trim() || null,
     };
 
     await dependencies.accountRepository.create(account);

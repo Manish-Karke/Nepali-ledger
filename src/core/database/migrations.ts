@@ -1,7 +1,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 export async function migrateDatabase(
   db: SQLiteDatabase,
@@ -87,6 +87,13 @@ export async function migrateDatabase(
           key TEXT PRIMARY KEY NOT NULL,
           value TEXT NOT NULL
         );
+      `);
+    }
+
+    if (currentVersion < 2) {
+      await db.execAsync(`
+        ALTER TABLE accounts
+        ADD COLUMN phone_number TEXT;
       `);
     }
 

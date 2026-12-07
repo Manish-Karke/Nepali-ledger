@@ -3,5 +3,6 @@ export type Account = {
   ledgerId: string;
   name: string;
   normalizedName: string;
+  phoneNumber: string | null;
   createdAt: number;
 };

@@ -10,13 +10,16 @@ import { createSaveTransactionUseCase } from '../features/ledger/application/use
 import { MOCK_ACCOUNTS } from '@/features/ledger/data/seed/mockAccounts';
 import { createCreateAccountUseCase } from '../features/ledger/application/usecases/createAccount';
 import { createGetAccountsUseCase } from '../features/ledger/application/usecases/getAccounts';
+import { createUpdateAccountUseCase } from '@/features/ledger/application/usecases/updateAccount';
 export async function createAppDependencies() {
     const database = await getDatabase();
 
     const ledgerId = 'default-ledger';
 
     const accountRepository = new SqliteAccountRepository(database);
-
+    const updateAccount = createUpdateAccountUseCase({
+  accountRepository,
+});
     const ledgerEntryRepository = new SqliteLedgerEntryRepository({
         database,
         generateId: () => Crypto.randomUUID(),

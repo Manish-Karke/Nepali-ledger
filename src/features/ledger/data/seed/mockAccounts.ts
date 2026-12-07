@@ -8,6 +8,7 @@ export const MOCK_ACCOUNTS: Account[] = [
     name: 'राम श्रेष्ठ',
     normalizedName: 'राम श्रेष्ठ',
     createdAt: Date.now(),
+    phoneNumber: null,
   },
   {
     id: 'sita-1',
@@ -15,6 +16,7 @@ export const MOCK_ACCOUNTS: Account[] = [
     name: 'सीता शर्मा',
     normalizedName: 'सीता शर्मा',
     createdAt: Date.now(),
+    phoneNumber: null,
   },
   {
     id: 'hari-1',
@@ -22,5 +24,6 @@ export const MOCK_ACCOUNTS: Account[] = [
     name: 'हरि थापा',
     normalizedName: 'हरि थापा',
     createdAt: Date.now(),
+    phoneNumber: null,
   },
 ];
