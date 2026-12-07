@@ -48,6 +48,17 @@ export const translations = {
         accountRequired: 'कृपया व्यक्ति छान्नुहोस्।',
         invalidAmount: 'कृपया सही रकम राख्नुहोस्।',
         invalidTransactionType: 'कारोबारको प्रकार सही छैन।',
+
+        searchPeople: 'नाम वा फोन नम्बर खोज्नुहोस्...',
+        editPerson: 'सम्पादन गर्नुहोस्',
+        phoneNumberPlaceholder: 'फोन नम्बर (ऐच्छिक)',
+        noPhoneNumber: 'फोन नम्बर उपलब्ध छैन',
+        saveChanges: 'परिवर्तन सुरक्षित गर्नुहोस्',
+        cancel: 'रद्द गर्नुहोस्',
+        saving: 'सुरक्षित गर्दै...',
+        personUpdateFailed: 'व्यक्तिको विवरण अपडेट गर्न सकिएन।',
+        invalidPersonName: 'कृपया व्यक्तिको नाम लेख्नुहोस्।',
+        noSearchResults: 'कुनै व्यक्ति भेटिएन।',
     },
 
     en: {
@@ -97,5 +108,16 @@ export const translations = {
         accountRequired: 'Please select a person.',
         invalidAmount: 'Please enter a valid amount.',
         invalidTransactionType: 'Invalid transaction type.',
+
+        searchPeople: 'Search by name or phone number...',
+        editPerson: 'Edit',
+        phoneNumberPlaceholder: 'Phone number (optional)',
+        noPhoneNumber: 'No phone number',
+        saveChanges: 'Save Changes',
+        cancel: 'Cancel',
+        saving: 'Saving...',
+        personUpdateFailed: 'Could not update person details.',
+        invalidPersonName: 'Please enter a person name.',
+        noSearchResults: 'No people found.',
     },
 } satisfies Record<AppLanguage, Record<string, string>>;

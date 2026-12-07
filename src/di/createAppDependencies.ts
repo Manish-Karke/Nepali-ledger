@@ -45,6 +45,7 @@ export async function createAppDependencies() {
         generateId: () => Crypto.randomUUID(),
         getCurrentTime: () => Date.now(),
     });
+    
 
     const getAccounts = createGetAccountsUseCase({
         accountRepository,
@@ -57,6 +58,7 @@ export async function createAppDependencies() {
         saveTransaction,
         createAccount,
         getAccounts,
+        updateAccount,
     };
 }
 
