@@ -160,4 +160,90 @@ export class SqliteLedgerEntryRepository
 
     return rows.map(mapRow);
   }
+  async findPageByLedgerId(
+  ledgerId: string,
+  options: {
+    limit: number;
+    offset: number;
+    accountId?: string;
+    type?: LedgerEntry['type'];
+    startDate?: number;
+    endDate?: number;
+    search?: string;
+  },
+): Promise<LedgerEntry[]> {
+  const {
+    limit,
+    offset,
+    accountId,
+    type,
+    startDate,
+    endDate,
+    search,
+  } = options;
+
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit <= 0 ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0
+  ) {
+    throw new Error('INVALID_PAGINATION');
+  }
+
+  const conditions = ['ledger_id = ?'];
+  const parameters: (string | number)[] = [ledgerId];
+
+  if (accountId) {
+    conditions.push('account_id = ?');
+    parameters.push(accountId);
+  }
+
+  if (type) {
+    conditions.push('type = ?');
+    parameters.push(type);
+  }
+
+  if (startDate !== undefined) {
+    conditions.push('occurred_at >= ?');
+    parameters.push(startDate);
+  }
+
+  if (endDate !== undefined) {
+    conditions.push('occurred_at <= ?');
+    parameters.push(endDate);
+  }
+  if (search?.trim()) {
+  conditions.push(`
+    EXISTS (
+      SELECT 1
+      FROM accounts a
+      WHERE a.id = ledger_entries.account_id
+        AND a.ledger_id = ledger_entries.ledger_id
+        AND (
+          LOWER(a.name) LIKE LOWER(?)
+          OR LOWER(COALESCE(ledger_entries.note, '')) LIKE LOWER(?)
+        )
+    )
+  `);
+
+  const searchPattern = `%${search.trim()}%`;
+
+  parameters.push(searchPattern, searchPattern);
+}
+
+  const rows = await this.dependencies.database.getAllAsync<LedgerEntryRow>(
+    `SELECT id, ledger_id, account_id, type, amount_paisa,
+            note, occurred_at, created_at, source
+     FROM ledger_entries
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY occurred_at DESC, created_at DESC
+     LIMIT ? OFFSET ?`,
+    ...parameters,
+    limit,
+    offset,
+  );
+
+  return rows.map(mapRow);
+}
 }

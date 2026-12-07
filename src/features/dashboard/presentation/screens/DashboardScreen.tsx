@@ -92,9 +92,19 @@ export default function DashboardScreen() {
         value={summary.peopleCount}
       />
 
-      <Text style={styles.heading}>
+     <View style={styles.historyHeader}>
+    <Text style={styles.heading}>
         {t('recentTransactions')}
-      </Text>
+    </Text>
+
+    <Pressable
+        onPress={() => router.push('/transaction-history')}
+    >
+        <Text style={styles.viewAllText}>
+            {language === 'ne' ? 'सबै हेर्नुहोस्' : 'View All'}
+        </Text>
+    </Pressable>
+</View>
 
       {isLoading ? (
         <ActivityIndicator size="large" />
@@ -191,6 +201,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 12,
   },
+  historyHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+},
+
+viewAllText: {
+    color: '#2563EB',
+    fontWeight: '600',
+},
   addButton: {
     backgroundColor: '#2563EB',
     padding: 16,

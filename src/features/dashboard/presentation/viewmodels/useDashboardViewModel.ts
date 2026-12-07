@@ -11,81 +11,96 @@ import type { RecentTransaction } from '../../application/usecases/getRecentTran
 import { createGetRecentTransactionsUseCase } from '../../application/usecases/getRecentTransactions';
 
 const INITIAL_SUMMARY: DashboardSummary = {
-  totalLentPaisa: 0,
-  totalBorrowedPaisa: 0,
-  totalRepaymentReceivedPaisa: 0,
-  totalRepaymentMadePaisa: 0,
-  netOutstandingPaisa: 0,
-  peopleCount: 0,
-  transactionCount: 0,
+    totalLentPaisa: 0,
+    totalBorrowedPaisa: 0,
+    totalRepaymentReceivedPaisa: 0,
+    totalRepaymentMadePaisa: 0,
+    netOutstandingPaisa: 0,
+    peopleCount: 0,
+    transactionCount: 0,
 };
 
 export function useDashboardViewModel() {
-  const {
-    accountRepository,
-    ledgerEntryRepository,
-    ledgerId,
-  } = useAppDependencies();
+    const {
+        accountRepository,
+        ledgerEntryRepository,
+        ledgerId,
+    } = useAppDependencies();
 
-  const [summary, setSummary] =
-    useState<DashboardSummary>(INITIAL_SUMMARY);
+    const [summary, setSummary] =
+        useState<DashboardSummary>(INITIAL_SUMMARY);
 
-  const [recentTransactions, setRecentTransactions] =
-    useState<RecentTransaction[]>([]);
+    const [recentTransactions, setRecentTransactions] =
+        useState<RecentTransaction[]>([]);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
-  const hasLoaded = useRef(false);
+    const hasLoaded = useRef(false);
 
-  const { getDashboardSummary, getRecentTransactions } = useMemo(() => ({
-    getDashboardSummary: createGetDashboardSummaryUseCase({
-      accountRepository,
-      ledgerEntryRepository,
-      ledgerId,
-    }),
-    getRecentTransactions: createGetRecentTransactionsUseCase({
-      accountRepository,
-      ledgerEntryRepository,
-      ledgerId,
-    }),
-  }), [accountRepository, ledgerEntryRepository, ledgerId]);
+    const { getDashboardSummary, getRecentTransactions } = useMemo(() => ({
+        getDashboardSummary: createGetDashboardSummaryUseCase({
+            accountRepository,
+            ledgerEntryRepository,
+            ledgerId,
+        }),
+        getRecentTransactions: createGetRecentTransactionsUseCase({
+            accountRepository,
+            ledgerEntryRepository,
+            ledgerId,
+        }),
+    }), [accountRepository, ledgerEntryRepository, ledgerId]);
 
-  const reload = useCallback(async () => {
-    if (!hasLoaded.current) {
-      setIsLoading(true);
-    }
+    const requestIdRef = useRef(0);
 
-    setError(null);
+    const reload = useCallback(async () => {
+        const requestId = ++requestIdRef.current;
 
-    try {
-      const [nextSummary, nextTransactions] = await Promise.all([
-        getDashboardSummary(),
-        getRecentTransactions(5),
-      ]);
+        if (!hasLoaded.current) {
+            setIsLoading(true);
+        }
 
-      setSummary(nextSummary);
-      setRecentTransactions(nextTransactions);
-      hasLoaded.current = true;
-    } catch (cause) {
-      console.error('Dashboard loading failed:', cause);
-      setError('DASHBOARD_LOAD_FAILED');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [getDashboardSummary, getRecentTransactions]);
+        setError(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      void reload();
-    }, [reload]),
-  );
+        try {
+            const [nextSummary, nextTransactions] = await Promise.all([
+                getDashboardSummary(),
+                getRecentTransactions(10),
+            ]);
 
-  return {
-    summary,
-    recentTransactions,
-    isLoading,
-    error,
-    reload,
-  };
+            // Ignore outdated requests.
+            if (requestId !== requestIdRef.current) {
+                return;
+            }
+
+            setSummary(nextSummary);
+            setRecentTransactions(nextTransactions);
+            hasLoaded.current = true;
+        } catch (cause) {
+            if (requestId !== requestIdRef.current) {
+                return;
+            }
+
+            console.error('Dashboard loading failed:', cause);
+            setError('DASHBOARD_LOAD_FAILED');
+        } finally {
+            if (requestId === requestIdRef.current) {
+                setIsLoading(false);
+            }
+        }
+    }, [getDashboardSummary, getRecentTransactions]);
+
+    useFocusEffect(
+        useCallback(() => {
+            void reload();
+        }, [reload]),
+    );
+
+    return {
+        summary,
+        recentTransactions,
+        isLoading,
+        error,
+        reload,
+    };
 }

@@ -17,4 +17,16 @@ export interface LedgerEntryRepository {
     findByLedgerId(
         ledgerId: string,
     ): Promise<LedgerEntry[]>;
+    findPageByLedgerId(
+        ledgerId: string,
+        options: {
+            limit: number;
+            offset: number;
+            accountId?: string;
+            type?: LedgerEntry['type'];
+            startDate?: number;
+            endDate?: number;
+            search?: string;
+        },
+    ): Promise<LedgerEntry[]>;
 }

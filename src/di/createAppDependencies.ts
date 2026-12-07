@@ -2,16 +2,15 @@
 import * as Crypto from 'expo-crypto';
 
 import { getDatabase } from '../core/database/database';
-import { createGetPersonDetailsUseCase } from
-    '../features/ledger/application/usecases/getPersonDetails';
+import { createGetPersonDetailsUseCase } from '../features/ledger/application/usecases/getPersonDetails';
 import { SqliteAccountRepository } from '../features/ledger/data/repositories/SqliteAccountRepository';
 import { SqliteLedgerEntryRepository } from '../features/ledger/data/repositories/SqliteLedgerEntryRepository';
-
-import { createSaveTransactionUseCase } from '../features/ledger/application/usecases/saveTransaction';
+import { createGetTransactionHistoryUseCase } from '../features/ledger/application/usecases/getTransactionHistory';
+import { createUpdateAccountUseCase } from '@/features/ledger/application/usecases/updateAccount';
 import { MOCK_ACCOUNTS } from '@/features/ledger/data/seed/mockAccounts';
 import { createCreateAccountUseCase } from '../features/ledger/application/usecases/createAccount';
 import { createGetAccountsUseCase } from '../features/ledger/application/usecases/getAccounts';
-import { createUpdateAccountUseCase } from '@/features/ledger/application/usecases/updateAccount';
+import { createSaveTransactionUseCase } from '../features/ledger/application/usecases/saveTransaction';
 export async function createAppDependencies() {
     const database = await getDatabase();
 
@@ -56,6 +55,11 @@ export async function createAppDependencies() {
         accountRepository,
         ledgerEntryRepository,
     });
+    const getTransactionHistory = createGetTransactionHistoryUseCase({
+    accountRepository,
+    ledgerEntryRepository,
+    ledgerId,
+});
     return {
         ledgerId,
         accountRepository,
@@ -65,6 +69,7 @@ export async function createAppDependencies() {
         getAccounts,
         updateAccount,
         getPersonDetails,
+        getTransactionHistory,
     };
 }
 
