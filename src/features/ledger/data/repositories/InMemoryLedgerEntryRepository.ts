@@ -47,4 +47,8 @@ export class InMemoryLedgerEntryRepository
       (entry) => entry.accountId === accountId,
     );
   }
+
+  async findAll(): Promise<LedgerEntry[]> {
+    return Array.from(this.entries.values());
+  }
 }

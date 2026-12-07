@@ -7,4 +7,6 @@ export interface LedgerEntryRepository {
   findByDraftId(draftId: string): Promise<LedgerEntry | null>;
 
   findByAccountId(accountId: string): Promise<LedgerEntry[]>;
+
+  findAll(): Promise<LedgerEntry[]>;
 }
