@@ -117,7 +117,25 @@ export class InMemoryLedgerEntryRepository
         this.validatePagination(limit, offset);
 
         let filteredEntries = Array.from(this.entries.values())
-            .filter((entry) => entry.ledgerId === ledgerId);
+            .filter((entry) => {
+                if (entry.ledgerId !== ledgerId) {
+                    return false;
+                }
+
+                // Reversal entries are audit records, not ordinary transactions.
+                if (entry.reversalOfEntryId !== null) {
+                    return false;
+                }
+
+                // Hide an original when a replacement exists.
+                // The latest replacement remains visible.
+                const hasReplacement = Array.from(this.entries.values()).some(
+                    (candidate) =>
+                        candidate.replacementForEntryId === entry.id,
+                );
+
+                return !hasReplacement;
+            });
 
         // Filter by person.
         if (accountId) {
@@ -179,6 +197,65 @@ export class InMemoryLedgerEntryRepository
 
         // Apply pagination after filtering and sorting.
         return filteredEntries.slice(offset, offset + limit);
+    }
+
+    async findCorrectionHistory(
+        entryId: string,
+    ): Promise<LedgerEntry[]> {
+        const allEntries = Array.from(this.entries.values());
+
+        if (!this.entries.has(entryId)) {
+            return [];
+        }
+
+        const relatedIds = new Set<string>([entryId]);
+
+        let changed = true;
+
+        while (changed) {
+            changed = false;
+
+            for (const entry of allEntries) {
+                const isAlreadyRelated = relatedIds.has(entry.id);
+
+                const referencesRelatedEntry =
+                    (entry.reversalOfEntryId !== null &&
+                        relatedIds.has(entry.reversalOfEntryId)) ||
+                    (entry.replacementForEntryId !== null &&
+                        relatedIds.has(entry.replacementForEntryId));
+
+                const referencesParent =
+                    (entry.reversalOfEntryId !== null &&
+                        relatedIds.has(entry.reversalOfEntryId)) ||
+                    (entry.replacementForEntryId !== null &&
+                        relatedIds.has(entry.replacementForEntryId));
+
+                if (referencesRelatedEntry && !isAlreadyRelated) {
+                    relatedIds.add(entry.id);
+                    changed = true;
+                }
+
+                if (isAlreadyRelated) {
+                    if (entry.reversalOfEntryId !== null) {
+                        if (!relatedIds.has(entry.reversalOfEntryId)) {
+                            relatedIds.add(entry.reversalOfEntryId);
+                            changed = true;
+                        }
+                    }
+
+                    if (entry.replacementForEntryId !== null) {
+                        if (!relatedIds.has(entry.replacementForEntryId)) {
+                            relatedIds.add(entry.replacementForEntryId);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return allEntries
+            .filter((entry) => relatedIds.has(entry.id))
+            .sort(this.compareEntries);
     }
     async correctTransaction(
         input: TransactionCorrectionInput,
@@ -365,6 +442,17 @@ export class InMemoryLedgerEntryRepository
             replacement,
         };
     }
+    async findReversedEntryIds(entryIds: string[]): Promise<string[]> {
+  const requestedIds = new Set(entryIds);
+
+  return Array.from(this.entries.values())
+    .filter(
+      (entry) =>
+        entry.reversalOfEntryId !== null &&
+        requestedIds.has(entry.reversalOfEntryId),
+    )
+    .map((entry) => entry.reversalOfEntryId as string);
+}
 
     private readonly compareEntries = (
         a: LedgerEntry,

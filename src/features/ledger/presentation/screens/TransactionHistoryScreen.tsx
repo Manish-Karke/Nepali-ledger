@@ -93,17 +93,30 @@ function formatDate(timestamp: number, language: 'en' | 'ne'): string {
     );
 }
 
+
+type TransactionRowProps = {
+    item: {
+        entry: LedgerEntry;
+        personName: string;
+        correctionStatus: 'NORMAL' | 'REVERSED' | 'EDITED';
+    };
+    language: 'en' | 'ne';
+    onPress: (entry: LedgerEntry) => void;
+};
+
 function TransactionRow({
     item,
     language,
     onPress,
-}: {
-    item: { entry: LedgerEntry; personName: string };
-    language: 'en' | 'ne';
-    onPress: (entry: LedgerEntry) => void;
-}) {
-    const { entry, personName } = item;
+}: TransactionRowProps) {
+    const { entry, personName, correctionStatus } = item;
     const typeLabel = TYPE_LABELS[entry.type][language];
+
+    const statusLabel = {
+        NORMAL: '',
+        EDITED: language === 'ne' ? 'सम्पादन गरिएको' : 'Edited',
+        REVERSED: language === 'ne' ? 'रद्द गरिएको' : 'Reversed',
+    }[correctionStatus];
 
     return (
         <Pressable
@@ -112,10 +125,20 @@ function TransactionRow({
         >
             <View style={styles.transactionInfo}>
                 <Text style={styles.personName}>{personName}</Text>
+
                 <Text style={styles.transactionMeta}>
                     {typeLabel} · {formatDate(entry.occurredAt, language)}
                 </Text>
-                {entry.note ? <Text style={styles.note}>{entry.note}</Text> : null}
+
+                {entry.note ? (
+                    <Text style={styles.note}>{entry.note}</Text>
+                ) : null}
+
+                {statusLabel ? (
+                    <Text style={styles.correctionStatus}>
+                        {statusLabel}
+                    </Text>
+                ) : null}
             </View>
 
             <Text style={styles.amount}>
@@ -304,7 +327,9 @@ export default function TransactionHistoryScreen() {
                                 language={language}
                                 onPress={setSelectedEntry}
                             />
+                            
                         )}
+                        
                         contentContainerStyle={styles.listContent}
                         refreshControl={
                             <RefreshControl
@@ -447,6 +472,12 @@ const styles = StyleSheet.create({
         color: '#475569',
         marginTop: 5,
     },
+    correctionStatus: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#2563EB',
+    marginTop: 6,
+},
     amount: {
         fontSize: 15,
         fontWeight: '700',

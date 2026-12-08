@@ -38,4 +38,11 @@ export interface LedgerEntryRepository {
             search?: string;
         },
     ): Promise<LedgerEntry[]>;
+
+    findCorrectionHistory(
+        entryId: string,
+    ): Promise<LedgerEntry[]>;
+    findReversedEntryIds(
+        entryIds: string[],
+    ): Promise<string[]>;
 }

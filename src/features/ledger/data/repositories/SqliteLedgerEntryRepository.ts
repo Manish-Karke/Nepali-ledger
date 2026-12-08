@@ -315,14 +315,21 @@ export class SqliteLedgerEntryRepository
         const rows =
             await this.dependencies.database.getAllAsync<LedgerEntryRow>(
                 `
-                    ${LEDGER_ENTRY_SELECT}
-                    WHERE ${conditions.join(' AND ')}
-                    ORDER BY
-                        occurred_at DESC,
-                        created_at DESC,
-                        id DESC
-                    LIMIT ? OFFSET ?
-                `,
+        ${LEDGER_ENTRY_SELECT}
+        WHERE ${conditions.join(' AND ')}
+          AND reversal_of_entry_id IS NULL
+          AND NOT EXISTS (
+              SELECT 1
+              FROM ledger_entries AS replacement
+              WHERE replacement.replacement_for_entry_id = ledger_entries.id
+                AND replacement.deleted_at IS NULL
+          )
+        ORDER BY
+            occurred_at DESC,
+            created_at DESC,
+            id DESC
+        LIMIT ? OFFSET ?
+        `,
                 ...parameters,
                 limit,
                 offset,
@@ -330,7 +337,49 @@ export class SqliteLedgerEntryRepository
 
         return rows.map(mapRow);
     }
+    async findCorrectionHistory(
+        entryId: string,
+    ): Promise<LedgerEntry[]> {
+        const rows =
+            await this.dependencies.database.getAllAsync<LedgerEntryRow>(
+                `
+            WITH RECURSIVE related(id) AS (
+                SELECT ?
 
+                UNION
+
+                SELECT entry.id
+                FROM ledger_entries AS entry
+                INNER JOIN related AS current
+                    ON entry.replacement_for_entry_id = current.id
+                    OR entry.reversal_of_entry_id = current.id
+
+                UNION
+
+                SELECT entry.replacement_for_entry_id
+                FROM ledger_entries AS entry
+                INNER JOIN related AS current
+                    ON entry.id = current.id
+                WHERE entry.replacement_for_entry_id IS NOT NULL
+
+                UNION
+
+                SELECT entry.reversal_of_entry_id
+                FROM ledger_entries AS entry
+                INNER JOIN related AS current
+                    ON entry.id = current.id
+                WHERE entry.reversal_of_entry_id IS NOT NULL
+            )
+            ${LEDGER_ENTRY_SELECT}
+            WHERE id IN (SELECT id FROM related)
+              AND deleted_at IS NULL
+            ORDER BY created_at ASC, id ASC
+            `,
+                entryId,
+            );
+
+        return rows.map(mapRow);
+    }
 
     async correctTransaction(
         input: TransactionCorrectionInput,
@@ -646,5 +695,25 @@ export class SqliteLedgerEntryRepository
 
         return correctionResult;
     }
+    async findReversedEntryIds(entryIds: string[]): Promise<string[]> {
+    if (entryIds.length === 0) {
+        return [];
+    }
+
+    const placeholders = entryIds.map(() => '?').join(', ');
+
+    const rows = await this.dependencies.database.getAllAsync<{
+        id: string;
+    }>(
+        `
+            SELECT DISTINCT reversal_of_entry_id AS id
+            FROM ledger_entries
+            WHERE reversal_of_entry_id IN (${placeholders})
+        `,
+        ...entryIds,
+    );
+
+    return rows.map((row) => row.id);
+}
 
 }
