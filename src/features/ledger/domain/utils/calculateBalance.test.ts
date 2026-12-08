@@ -106,18 +106,84 @@ describe('calculateBalance', () => {
             ]),
         ).toBe(120_000);
     });
+
+
+    it.each([
+        ['LENT', 50_000],
+        ['BORROWED', -50_000],
+        ['REPAYMENT_RECEIVED', -50_000],
+        ['REPAYMENT_MADE', 50_000],
+    ] as const)(
+        'cancels a reversed %s transaction',
+        (type, expectedEffect) => {
+            const original: LedgerEntry = {
+                ...BASE_ENTRY,
+                id: `original-${type}`,
+                type,
+            };
+
+            const reversal: LedgerEntry = {
+                ...original,
+                id: `reversal-${type}`,
+                reversalOfEntryId: original.id,
+                reversalReason: 'Correction',
+            };
+
+            expect(
+                calculateBalance([original, reversal]),
+            ).toBe(0);
+
+            // Also verify the reversal independently.
+            expect(calculateBalance([reversal])).toBe(-expectedEffect);
+        },
+    );
+
+    it('calculates balance correctly across multiple correction generations', () => {
+        const original: LedgerEntry = {
+            ...BASE_ENTRY,
+            id: 'original-1',
+            type: 'LENT',
+            amountPaisa: 50_000,
+        };
+
+        const firstReversal: LedgerEntry = {
+            ...original,
+            id: 'reversal-1',
+            reversalOfEntryId: original.id,
+            reversalReason: 'Incorrect amount',
+        };
+
+        const firstReplacement: LedgerEntry = {
+            ...original,
+            id: 'replacement-1',
+            amountPaisa: 120_000,
+            replacementForEntryId: original.id,
+        };
+
+        const secondReversal: LedgerEntry = {
+            ...firstReplacement,
+            id: 'reversal-2',
+            reversalOfEntryId: firstReplacement.id,
+            reversalReason: 'Second correction',
+        };
+
+        const secondReplacement: LedgerEntry = {
+            ...firstReplacement,
+            id: 'replacement-2',
+            type: 'BORROWED',
+            amountPaisa: 30_000,
+            replacementForEntryId: firstReplacement.id,
+        };
+
+        expect(
+            calculateBalance([
+                original,
+                firstReversal,
+                firstReplacement,
+                secondReversal,
+                secondReplacement,
+            ]),
+        ).toBe(-30_000);
+    });
+
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-

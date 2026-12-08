@@ -9,11 +9,13 @@ type SqliteTestValue =
     | null
     | Uint8Array;
 
-export function createSqliteTestDatabase(): {
+export function createSqliteTestDatabase(
+    databasePath: string = ':memory:',
+): {
     database: SQLiteDatabase;
     close: () => void;
 } {
-    const nativeDatabase = new DatabaseSync(':memory:');
+    const nativeDatabase = new DatabaseSync(databasePath);
 
     nativeDatabase.exec('PRAGMA foreign_keys = ON;');
 

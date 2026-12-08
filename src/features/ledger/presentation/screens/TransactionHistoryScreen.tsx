@@ -22,7 +22,8 @@ import {
 } from '../viewmodels/useTransactionHistoryViewModel';
 
 import type { LedgerEntry } from '../../domain/entities/LedgerEntry';
-
+import { useState } from 'react';
+import { TransactionCorrectionModal } from '../components/TransactionCorrectionModal';
 const TYPE_FILTERS: TransactionTypeFilter[] = [
     'ALL',
     'LENT',
@@ -95,45 +96,38 @@ function formatDate(timestamp: number, language: 'en' | 'ne'): string {
 function TransactionRow({
     item,
     language,
+    onPress,
 }: {
-    item: {
-        entry: LedgerEntry;
-        personName: string;
-    };
+    item: { entry: LedgerEntry; personName: string };
     language: 'en' | 'ne';
+    onPress: (entry: LedgerEntry) => void;
 }) {
     const { entry, personName } = item;
-
     const typeLabel = TYPE_LABELS[entry.type][language];
 
     return (
-        <View style={styles.transactionCard}>
+        <Pressable
+            style={styles.transactionCard}
+            onPress={() => onPress(entry)}
+        >
             <View style={styles.transactionInfo}>
-                <Text style={styles.personName}>
-                    {personName}
-                </Text>
-
+                <Text style={styles.personName}>{personName}</Text>
                 <Text style={styles.transactionMeta}>
                     {typeLabel} · {formatDate(entry.occurredAt, language)}
                 </Text>
-
-                {entry.note ? (
-                    <Text style={styles.note}>
-                        {entry.note}
-                    </Text>
-                ) : null}
+                {entry.note ? <Text style={styles.note}>{entry.note}</Text> : null}
             </View>
 
             <Text style={styles.amount}>
                 {formatAmount(entry.amountPaisa)}
             </Text>
-        </View>
+        </Pressable>
     );
 }
 
 export default function TransactionHistoryScreen() {
     const { language } = useLanguage();
-
+    const [selectedEntry, setSelectedEntry] = useState<LedgerEntry | null>(null);
     const {
         transactions,
         search,
@@ -308,6 +302,7 @@ export default function TransactionHistoryScreen() {
                             <TransactionRow
                                 item={item}
                                 language={language}
+                                onPress={setSelectedEntry}
                             />
                         )}
                         contentContainerStyle={styles.listContent}
@@ -332,7 +327,20 @@ export default function TransactionHistoryScreen() {
                         }}
                         onEndReachedThreshold={0.4}
                     />
+
                 )}
+                {selectedEntry ? (
+                    <TransactionCorrectionModal
+                        key={selectedEntry.id}
+                        visible={true}
+                        originalEntry={selectedEntry}
+                        onClose={() => setSelectedEntry(null)}
+                        onSuccess={() => {
+                            setSelectedEntry(null);
+                            void refresh();
+                        }}
+                    />
+                ) : null}
             </View>
         </SafeAreaView>
     );

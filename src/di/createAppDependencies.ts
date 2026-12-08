@@ -11,10 +11,11 @@ import { MOCK_ACCOUNTS } from '@/features/ledger/data/seed/mockAccounts';
 import { createCreateAccountUseCase } from '../features/ledger/application/usecases/createAccount';
 import { createGetAccountsUseCase } from '../features/ledger/application/usecases/getAccounts';
 import { createSaveTransactionUseCase } from '../features/ledger/application/usecases/saveTransaction';
+import { createCorrectTransactionUseCase } from '@/features/ledger/domain/usecases/correctTransactionUseCase';
 export async function createAppDependencies() {
     const database = await getDatabase();
-
     const ledgerId = 'default-ledger';
+    const generateId = () => Crypto.randomUUID();
 
     const accountRepository = new SqliteAccountRepository(database);
     const updateAccount = createUpdateAccountUseCase({
@@ -22,9 +23,12 @@ export async function createAppDependencies() {
     });
     const ledgerEntryRepository = new SqliteLedgerEntryRepository({
         database,
-        generateId: () => Crypto.randomUUID(),
+        generateId,
         getCurrentTime: () => Date.now(),
     });
+    const correctTransaction = createCorrectTransactionUseCase({
+    ledgerEntryRepository,
+});
     // Development-only seed: insert mock accounts if missing.
     for (const account of MOCK_ACCOUNTS) {
         const existing = await accountRepository.findById(account.id);
@@ -70,6 +74,8 @@ export async function createAppDependencies() {
         updateAccount,
         getPersonDetails,
         getTransactionHistory,
+        correctTransaction,
+        generateId,
     };
 }
 

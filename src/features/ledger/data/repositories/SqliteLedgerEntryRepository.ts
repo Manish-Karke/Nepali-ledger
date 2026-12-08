@@ -331,6 +331,7 @@ export class SqliteLedgerEntryRepository
         return rows.map(mapRow);
     }
 
+
     async correctTransaction(
         input: TransactionCorrectionInput,
     ): Promise<TransactionCorrectionResult> {
@@ -339,6 +340,7 @@ export class SqliteLedgerEntryRepository
         const draftId = input.draftId.trim();
         const reason = input.reason.trim();
 
+        // 1. Validate input.
         if (!draftId) {
             throw new Error('CORRECTION_DRAFT_ID_REQUIRED');
         }
@@ -363,7 +365,7 @@ export class SqliteLedgerEntryRepository
                 const reversalDraftId = `${draftId}:reversal`;
                 const replacementDraftId = `${draftId}:replacement`;
 
-                // 1. Check whether this correction was already committed.
+                // 2. Check whether this correction was already committed.
                 // This makes retries safe after an interrupted UI request.
                 const existingReversalRow =
                     await transaction.getFirstAsync<LedgerEntryRow>(
@@ -377,17 +379,43 @@ export class SqliteLedgerEntryRepository
                 if (existingReversalRow) {
                     const reversal = mapRow(existingReversalRow);
 
-                    const isSameCorrection =
-                        reversal.reversalOfEntryId === input.originalEntryId &&
-                        reversal.reversalReason === reason &&
-                        reversal.ledgerId === input.ledgerId;
-
-                    if (!isSameCorrection) {
-                        throw new Error(
-                            'CORRECTION_DRAFT_ID_REUSED',
+                    // 3. Fetch the original transaction.
+                    // We need it to verify the persisted reversal.
+                    const originalRow =
+                        await transaction.getFirstAsync<LedgerEntryRow>(
+                            `
+                            ${LEDGER_ENTRY_SELECT}
+                            WHERE id = ?
+                              AND ledger_id = ?
+                              AND deleted_at IS NULL
+                        `,
+                            input.originalEntryId,
+                            input.ledgerId,
                         );
+
+                    if (!originalRow) {
+                        throw new Error('ORIGINAL_TRANSACTION_NOT_FOUND');
                     }
 
+                    const original = mapRow(originalRow);
+
+                    // 4. Verify that the persisted reversal matches
+                    // the original transaction and requested correction.
+                    const isSameCorrection =
+                        original.reversalOfEntryId === null &&
+                        reversal.reversalOfEntryId === original.id &&
+                        reversal.reversalReason === reason &&
+                        reversal.ledgerId === original.ledgerId &&
+                        reversal.accountId === original.accountId &&
+                        reversal.type === original.type &&
+                        reversal.amountPaisa === original.amountPaisa &&
+                        reversal.replacementForEntryId === null;
+
+                    if (!isSameCorrection) {
+                        throw new Error('CORRECTION_DRAFT_ID_REUSED');
+                    }
+
+                    // 5. Fetch the existing replacement, if any.
                     const existingReplacementRow =
                         await transaction.getFirstAsync<LedgerEntryRow>(
                             `
@@ -401,35 +429,36 @@ export class SqliteLedgerEntryRepository
                         ? mapRow(existingReplacementRow)
                         : null;
 
-                    if (input.mode === 'REVERSE_ONLY' && replacement) {
-                        throw new Error(
-                            'CORRECTION_DRAFT_ID_REUSED',
-                        );
+                    // 6. Validate according to the requested correction mode.
+                    if (input.mode === 'REVERSE_ONLY') {
+                        if (replacement !== null) {
+                            throw new Error('CORRECTION_DRAFT_ID_REUSED');
+                        }
                     }
 
                     if (input.mode === 'REVERSE_AND_REPLACE') {
                         const requested = input.replacement;
 
-                        if (
-                            !replacement ||
-                            replacement.replacementForEntryId !==
-                            input.originalEntryId ||
-                            replacement.ledgerId !== input.ledgerId ||
-                            replacement.accountId !== reversal.accountId ||
-                            replacement.type !== requested.type ||
-                            replacement.amountPaisa !==
-                            requested.amountPaisa ||
-                            replacement.note !== requested.note ||
-                            replacement.occurredAt !==
-                            requested.occurredAt ||
-                            replacement.source !== requested.source
-                        ) {
-                            throw new Error(
-                                'CORRECTION_DRAFT_ID_REUSED',
-                            );
+                        const isSameReplacement =
+                            replacement !== null &&
+                            replacement.replacementForEntryId === original.id &&
+                            replacement.reversalOfEntryId === null &&
+                            replacement.reversalReason === null &&
+                            replacement.ledgerId === original.ledgerId &&
+                            replacement.accountId === original.accountId &&
+                            replacement.type === requested.type &&
+                            replacement.amountPaisa === requested.amountPaisa &&
+                            replacement.note === requested.note &&
+                            replacement.occurredAt === requested.occurredAt &&
+                            replacement.source === requested.source;
+
+                        if (!isSameReplacement) {
+                            throw new Error('CORRECTION_DRAFT_ID_REUSED');
                         }
                     }
 
+                    // Existing correction is valid. Return it instead
+                    // of creating duplicate entries or outbox records.
                     correctionResult = {
                         reversal,
                         replacement,
@@ -438,7 +467,7 @@ export class SqliteLedgerEntryRepository
                     return;
                 }
 
-                // 2. Fetch the original transaction.
+                // 7. Fetch the original transaction for a new correction.
                 const originalRow =
                     await transaction.getFirstAsync<LedgerEntryRow>(
                         `
@@ -459,12 +488,10 @@ export class SqliteLedgerEntryRepository
 
                 // A reversal entry cannot itself be reversed.
                 if (original.reversalOfEntryId !== null) {
-                    throw new Error(
-                        'CANNOT_REVERSE_A_REVERSAL',
-                    );
+                    throw new Error('CANNOT_REVERSE_A_REVERSAL');
                 }
 
-                // 3. Reject an original that already has a reversal.
+                // 8. Reject an original that already has a reversal.
                 const existingReversal =
                     await transaction.getFirstAsync<{ id: string }>(
                         `
@@ -476,12 +503,10 @@ export class SqliteLedgerEntryRepository
                     );
 
                 if (existingReversal) {
-                    throw new Error(
-                        'TRANSACTION_ALREADY_REVERSED',
-                    );
+                    throw new Error('TRANSACTION_ALREADY_REVERSED');
                 }
 
-                // 4. Reject an entry that already has a replacement.
+                // 9. Reject an entry that already has a replacement.
                 // The latest replacement can still be corrected because
                 // its own ID is different from the preceding entry's ID.
                 const existingReplacement =
@@ -495,14 +520,12 @@ export class SqliteLedgerEntryRepository
                     );
 
                 if (existingReplacement) {
-                    throw new Error(
-                        'TRANSACTION_ALREADY_REPLACED',
-                    );
+                    throw new Error('TRANSACTION_ALREADY_REPLACED');
                 }
 
                 const now = getCurrentTime();
 
-                // 5. Create the reversal.
+                // 10. Create the reversal.
                 const reversal: LedgerEntry = {
                     id: generateId(),
                     ledgerId: original.ledgerId,
@@ -518,7 +541,7 @@ export class SqliteLedgerEntryRepository
                     replacementForEntryId: null,
                 };
 
-                // 6. Create the optional replacement.
+                // 11. Create the optional replacement.
                 const replacement: LedgerEntry | null =
                     input.mode === 'REVERSE_AND_REPLACE'
                         ? {
@@ -526,11 +549,9 @@ export class SqliteLedgerEntryRepository
                             ledgerId: original.ledgerId,
                             accountId: original.accountId,
                             type: input.replacement.type,
-                            amountPaisa:
-                                input.replacement.amountPaisa,
+                            amountPaisa: input.replacement.amountPaisa,
                             note: input.replacement.note,
-                            occurredAt:
-                                input.replacement.occurredAt,
+                            occurredAt: input.replacement.occurredAt,
                             createdAt: now,
                             source: input.replacement.source,
                             reversalOfEntryId: null,
@@ -539,7 +560,7 @@ export class SqliteLedgerEntryRepository
                         }
                         : null;
 
-                // 7. Persist entries and outbox records atomically.
+                // 12. Persist entries and outbox records atomically.
                 const persistEntry = async (
                     entry: LedgerEntry,
                     entryDraftId: string,
@@ -605,7 +626,7 @@ export class SqliteLedgerEntryRepository
 
                 await persistEntry(reversal, reversalDraftId);
 
-                if (replacement) {
+                if (replacement !== null) {
                     await persistEntry(
                         replacement,
                         replacementDraftId,
@@ -618,12 +639,12 @@ export class SqliteLedgerEntryRepository
                 };
             },
         );
-        if (!correctionResult) {
-            throw new Error(
-                'TRANSACTION_CORRECTION_RESULT_MISSING',
-            );
+
+        if (correctionResult === null) {
+            throw new Error('TRANSACTION_CORRECTION_RESULT_MISSING');
         }
 
         return correctionResult;
     }
+
 }
