@@ -13,16 +13,45 @@ async function openAndInitializeDatabase(): Promise<SQLiteDatabase> {
 
     try {
         await db.execAsync(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA foreign_keys = ON;
-    `);
+            PRAGMA journal_mode = WAL;
+            PRAGMA foreign_keys = ON;
+        `);
 
+        // Always complete migrations before exposing the database.
         await migrateDatabase(db);
-        const columns = await db.getAllAsync(
-            'PRAGMA table_info(accounts);'
+
+        // Verify the actual ledger_entries table.
+        const ledgerColumns = await db.getAllAsync<{
+            cid: number;
+            name: string;
+            type: string;
+        }>('PRAGMA table_info(ledger_entries);');
+
+        console.log(
+            '[DB] LEDGER ENTRIES SCHEMA:',
+            ledgerColumns,
         );
 
-        console.log('ACCOUNTS TABLE SCHEMA:', columns);
+        // Verify the database migration version.
+        const version = await db.getFirstAsync<{
+            user_version: number;
+        }>('PRAGMA user_version;');
+
+        console.log('[DB] DATABASE VERSION:', version);
+
+        const columnNames = new Set(
+            ledgerColumns.map((column) => column.name),
+        );
+
+        if (
+            !columnNames.has('reversal_of_entry_id') ||
+            !columnNames.has('reversal_reason')
+        ) {
+            throw new Error(
+                'DATABASE_SCHEMA_INVALID: Reversal columns are missing.',
+            );
+        }
+
         return db;
     } catch (error) {
         await db.closeAsync();
@@ -32,10 +61,12 @@ async function openAndInitializeDatabase(): Promise<SQLiteDatabase> {
 
 export function getDatabase(): Promise<SQLiteDatabase> {
     if (!databasePromise) {
-        databasePromise = openAndInitializeDatabase().catch((error: unknown) => {
-            databasePromise = null;
-            throw error;
-        });
+        databasePromise = openAndInitializeDatabase().catch(
+            (error: unknown) => {
+                databasePromise = null;
+                throw error;
+            },
+        );
     }
 
     return databasePromise;

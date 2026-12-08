@@ -1,15 +1,34 @@
+
 import type { LedgerEntry } from '../entities/LedgerEntry';
 
 export function calculateBalance(entries: LedgerEntry[]): number {
-  return entries.reduce((balance, entry) => {
-    switch (entry.type) {
-      case 'LENT':
-      case 'REPAYMENT_MADE':
-        return balance + entry.amountPaisa;
+    return entries.reduce((balance, entry) => {
+        let effect: number;
 
-      case 'BORROWED':
-      case 'REPAYMENT_RECEIVED':
-        return balance - entry.amountPaisa;
-    }
-  }, 0);
+        switch (entry.type) {
+            case 'LENT':
+            case 'REPAYMENT_MADE':
+                effect = entry.amountPaisa;
+                break;
+
+            case 'BORROWED':
+            case 'REPAYMENT_RECEIVED':
+                effect = -entry.amountPaisa;
+                break;
+
+            default: {
+                const exhaustiveCheck: never = entry.type;
+                throw new Error(
+                    `Unsupported transaction type: ${exhaustiveCheck}`,
+                );
+            }
+        }
+
+        // A reversal cancels the financial effect of its original entry.
+        if (entry.reversalOfEntryId !== null) {
+            effect = -effect;
+        }
+
+        return balance + effect;
+    }, 0);
 }

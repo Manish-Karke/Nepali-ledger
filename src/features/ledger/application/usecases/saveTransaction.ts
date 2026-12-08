@@ -89,7 +89,13 @@ export function createSaveTransactionUseCase(
       note: draft.note?.trim() || null,
       occurredAt: draft.occurredAt,
       createdAt: dependencies.getCurrentTime(),
-      source,
+      source: input.source,
+
+
+    // Normal transactions are not reversals.
+    reversalOfEntryId: null,
+    reversalReason: null,
+    replacementForEntryId: null,
     };
 
     await dependencies.ledgerEntryRepository.save(

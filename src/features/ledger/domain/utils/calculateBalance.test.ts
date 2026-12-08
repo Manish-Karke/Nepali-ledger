@@ -1,30 +1,123 @@
+
 import type { LedgerEntry } from '../entities/LedgerEntry';
 import { calculateBalance } from './calculateBalance';
 
-
-const entries = [
-  {
+const BASE_ENTRY: LedgerEntry = {
     id: '1',
     ledgerId: 'ledger-1',
-    accountId: 'ram-1',
+    accountId: 'account-1',
     type: 'LENT',
-    amountPaisa: 50000,
+    amountPaisa: 50_000,
     note: null,
-    occurredAt: Date.now(),
-    createdAt: Date.now(),
+    occurredAt: 1000,
+    createdAt: 1000,
     source: 'MANUAL',
-  },
-  {
-    id: '2',
-    ledgerId: 'ledger-1',
-    accountId: 'ram-1',
-    type: 'REPAYMENT_RECEIVED',
-    amountPaisa: 20000,
-    note: null,
-    occurredAt: Date.now(),
-    createdAt: Date.now(),
-    source: 'MANUAL',
-  },
-] satisfies LedgerEntry[];
+    reversalOfEntryId: null,
+    reversalReason: null,
+    replacementForEntryId: null,
+};
 
-console.log(calculateBalance(entries)); // 30000 paisa = Rs. 300
+describe('calculateBalance', () => {
+    it('returns zero for an empty transaction list', () => {
+        expect(calculateBalance([])).toBe(0);
+    });
+
+    it('calculates LENT correctly', () => {
+        expect(
+            calculateBalance([
+                { ...BASE_ENTRY, type: 'LENT' },
+            ]),
+        ).toBe(50_000);
+    });
+
+    it('calculates BORROWED correctly', () => {
+        expect(
+            calculateBalance([
+                { ...BASE_ENTRY, type: 'BORROWED' },
+            ]),
+        ).toBe(-50_000);
+    });
+
+    it('subtracts REPAYMENT_RECEIVED', () => {
+        const entries: LedgerEntry[] = [
+            BASE_ENTRY,
+            {
+                ...BASE_ENTRY,
+                id: '2',
+                type: 'REPAYMENT_RECEIVED',
+                amountPaisa: 20_000,
+            },
+        ];
+
+        expect(calculateBalance(entries)).toBe(30_000);
+    });
+
+    it('adds REPAYMENT_MADE', () => {
+        const entries: LedgerEntry[] = [
+            { ...BASE_ENTRY, type: 'BORROWED' },
+            {
+                ...BASE_ENTRY,
+                id: '2',
+                type: 'REPAYMENT_MADE',
+                amountPaisa: 20_000,
+            },
+        ];
+
+        expect(calculateBalance(entries)).toBe(-30_000);
+    });
+
+    it('cancels the original transaction when reversed', () => {
+        const original = BASE_ENTRY;
+
+        const reversal: LedgerEntry = {
+            ...BASE_ENTRY,
+            id: 'reversal-1',
+            reversalOfEntryId: original.id,
+            reversalReason: 'Incorrect amount',
+        };
+
+        expect(
+            calculateBalance([original, reversal]),
+        ).toBe(0);
+    });
+
+    it('calculates the correct balance after reverse and replace', () => {
+        const original = BASE_ENTRY;
+
+        const reversal: LedgerEntry = {
+            ...BASE_ENTRY,
+            id: 'reversal-1',
+            reversalOfEntryId: original.id,
+            reversalReason: 'Incorrect amount',
+        };
+
+        const replacement: LedgerEntry = {
+            ...BASE_ENTRY,
+            id: 'replacement-1',
+            amountPaisa: 120_000,
+            replacementForEntryId: original.id,
+        };
+
+        expect(
+            calculateBalance([
+                original,
+                reversal,
+                replacement,
+            ]),
+        ).toBe(120_000);
+    });
+});
+
+
+
+
+
+
+
+
+
+
+
+
+
+

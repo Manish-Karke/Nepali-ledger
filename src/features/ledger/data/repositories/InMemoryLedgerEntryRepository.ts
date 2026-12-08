@@ -2,6 +2,11 @@
 import type { LedgerEntry } from '../../domain/entities/LedgerEntry';
 import type { AccountRepository } from '../../domain/repositories/AccountRepository';
 import type { LedgerEntryRepository } from '../../domain/repositories/LedgerEntryRepository';
+import type {
+    TransactionCorrectionInput,
+    TransactionCorrectionResult,
+} from '../../domain/types/TransactionCorrection';
+
 
 type FindPageOptions = {
     limit: number;
@@ -13,16 +18,24 @@ type FindPageOptions = {
     search?: string;
 };
 
+type Dependencies = {
+    generateId: () => string;
+    getCurrentTime: () => number;
+};
+
 export class InMemoryLedgerEntryRepository
     implements LedgerEntryRepository {
 
     private readonly entries = new Map<string, LedgerEntry>();
-
     private readonly draftIds = new Map<string, string>();
 
     constructor(
         private readonly accountRepository: AccountRepository,
-    ) {}
+        private readonly dependencies: Dependencies = {
+            generateId: () => `memory-${Date.now()}-${Math.random()}`,
+            getCurrentTime: () => Date.now(),
+        },
+    ) { }
 
     async save(entry: LedgerEntry, draftId: string): Promise<void> {
         if (!draftId.trim()) {
@@ -167,6 +180,191 @@ export class InMemoryLedgerEntryRepository
         // Apply pagination after filtering and sorting.
         return filteredEntries.slice(offset, offset + limit);
     }
+    async correctTransaction(
+        input: TransactionCorrectionInput,
+    ): Promise<TransactionCorrectionResult> {
+        const { generateId, getCurrentTime } = this.dependencies;
+
+        const draftId = input.draftId.trim();
+        const reason = input.reason.trim();
+
+        if (!draftId) {
+            throw new Error('CORRECTION_DRAFT_ID_REQUIRED');
+        }
+
+        if (!reason) {
+            throw new Error('CORRECTION_REASON_REQUIRED');
+        }
+
+        if (
+            input.mode === 'REVERSE_AND_REPLACE' &&
+            (
+                !Number.isSafeInteger(input.replacement.amountPaisa) ||
+                input.replacement.amountPaisa <= 0
+            )
+        ) {
+            throw new Error('INVALID_REPLACEMENT_AMOUNT');
+        }
+
+        const reversalDraftId = `${draftId}:reversal`;
+        const replacementDraftId = `${draftId}:replacement`;
+
+        // 1. Handle retries.
+        const existingReversalId =
+            this.draftIds.get(reversalDraftId);
+
+        if (existingReversalId) {
+            const existingReversal =
+                this.entries.get(existingReversalId);
+
+            if (
+                !existingReversal ||
+                existingReversal.reversalOfEntryId !== input.originalEntryId ||
+                existingReversal.reversalReason !== reason ||
+                existingReversal.ledgerId !== input.ledgerId
+            ) {
+                throw new Error('CORRECTION_DRAFT_ID_REUSED');
+            }
+
+            const existingReplacementId =
+                this.draftIds.get(replacementDraftId);
+
+            const existingReplacement = existingReplacementId
+                ? this.entries.get(existingReplacementId) ?? null
+                : null;
+
+            if (
+                input.mode === 'REVERSE_ONLY' &&
+                existingReplacement
+            ) {
+                throw new Error('CORRECTION_DRAFT_ID_REUSED');
+            }
+
+            if (input.mode === 'REVERSE_AND_REPLACE') {
+                const requested = input.replacement;
+
+                if (
+                    !existingReplacement ||
+                    existingReplacement.replacementForEntryId !==
+                    input.originalEntryId ||
+                    existingReplacement.ledgerId !== input.ledgerId ||
+                    existingReplacement.accountId !==
+                    existingReversal.accountId ||
+                    existingReplacement.type !== requested.type ||
+                    existingReplacement.amountPaisa !==
+                    requested.amountPaisa ||
+                    existingReplacement.note !== requested.note ||
+                    existingReplacement.occurredAt !==
+                    requested.occurredAt ||
+                    existingReplacement.source !== requested.source
+                ) {
+                    throw new Error('CORRECTION_DRAFT_ID_REUSED');
+                }
+            }
+
+            return {
+                reversal: existingReversal,
+                replacement: existingReplacement,
+            };
+        }
+
+        // Prevent a partially occupied correction draft.
+        if (this.draftIds.has(replacementDraftId)) {
+            throw new Error('CORRECTION_DRAFT_ID_REUSED');
+        }
+
+        // 2. Find and validate the original transaction.
+        const original = this.entries.get(input.originalEntryId);
+
+        if (!original || original.ledgerId !== input.ledgerId) {
+            throw new Error('ORIGINAL_TRANSACTION_NOT_FOUND');
+        }
+
+        if (original.reversalOfEntryId !== null) {
+            throw new Error('CANNOT_REVERSE_A_REVERSAL');
+        }
+
+        // 3. Check whether the original has already been reversed.
+        const alreadyReversed = Array.from(this.entries.values()).some(
+            (entry) => entry.reversalOfEntryId === original.id,
+        );
+
+        if (alreadyReversed) {
+            throw new Error('TRANSACTION_ALREADY_REVERSED');
+        }
+
+        // 4. Check whether the original already has a replacement.
+        const alreadyReplaced = Array.from(this.entries.values()).some(
+            (entry) => entry.replacementForEntryId === original.id,
+        );
+
+        if (alreadyReplaced) {
+            throw new Error('TRANSACTION_ALREADY_REPLACED');
+        }
+
+        const now = getCurrentTime();
+
+        // 5. Build reversal.
+        const reversal: LedgerEntry = {
+            id: generateId(),
+            ledgerId: original.ledgerId,
+            accountId: original.accountId,
+            type: original.type,
+            amountPaisa: original.amountPaisa,
+            note: null,
+            occurredAt: now,
+            createdAt: now,
+            source: 'MANUAL',
+            reversalOfEntryId: original.id,
+            reversalReason: reason,
+            replacementForEntryId: null,
+        };
+
+        // 6. Build optional replacement.
+        const replacement: LedgerEntry | null =
+            input.mode === 'REVERSE_AND_REPLACE'
+                ? {
+                    id: generateId(),
+                    ledgerId: original.ledgerId,
+                    accountId: original.accountId,
+                    type: input.replacement.type,
+                    amountPaisa: input.replacement.amountPaisa,
+                    note: input.replacement.note,
+                    occurredAt: input.replacement.occurredAt,
+                    createdAt: now,
+                    source: input.replacement.source,
+                    reversalOfEntryId: null,
+                    reversalReason: null,
+                    replacementForEntryId: original.id,
+                }
+                : null;
+
+        // 7. Validate generated IDs before changing either Map.
+        if (
+            this.entries.has(reversal.id) ||
+            (replacement && (
+                replacement.id === reversal.id ||
+                this.entries.has(replacement.id)
+            ))
+        ) {
+            throw new Error('GENERATED_TRANSACTION_ID_ALREADY_EXISTS');
+        }
+
+        // 8. Commit to in-memory storage.
+        // All validation happens before these mutations.
+        this.entries.set(reversal.id, reversal);
+        this.draftIds.set(reversalDraftId, reversal.id);
+
+        if (replacement) {
+            this.entries.set(replacement.id, replacement);
+            this.draftIds.set(replacementDraftId, replacement.id);
+        }
+
+        return {
+            reversal,
+            replacement,
+        };
+    }
 
     private readonly compareEntries = (
         a: LedgerEntry,
@@ -201,7 +399,11 @@ export class InMemoryLedgerEntryRepository
             existing.amountPaisa === incoming.amountPaisa &&
             existing.note === incoming.note &&
             existing.occurredAt === incoming.occurredAt &&
-            existing.source === incoming.source
+            existing.source === incoming.source &&
+            existing.reversalOfEntryId === incoming.reversalOfEntryId &&
+            existing.reversalReason === incoming.reversalReason &&
+            existing.replacementForEntryId ===
+            incoming.replacementForEntryId
         );
     }
 }

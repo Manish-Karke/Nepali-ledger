@@ -3,247 +3,627 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { LedgerEntry } from '../../domain/entities/LedgerEntry';
 import type { LedgerEntryRepository } from '../../domain/repositories/LedgerEntryRepository';
-
+import type {
+    TransactionCorrectionInput,
+    TransactionCorrectionResult,
+} from '../../domain/types/TransactionCorrection';
 type LedgerEntryRow = {
-  id: string;
-  ledger_id: string;
-  account_id: string;
-  type: LedgerEntry['type'];
-  amount_paisa: number;
-  note: string | null;
-  occurred_at: number;
-  created_at: number;
-  source: LedgerEntry['source'];
+    id: string;
+    ledger_id: string;
+    account_id: string;
+    type: LedgerEntry['type'];
+    amount_paisa: number;
+    note: string | null;
+    occurred_at: number;
+    created_at: number;
+    source: LedgerEntry['source'];
+    reversal_of_entry_id: string | null;
+    reversal_reason: string | null;
+    replacement_for_entry_id: string | null;
 };
 
 type Dependencies = {
-  database: SQLiteDatabase;
-  generateId: () => string;
-  getCurrentTime: () => number;
+    database: SQLiteDatabase;
+    generateId: () => string;
+    getCurrentTime: () => number;
 };
 
 function mapRow(row: LedgerEntryRow): LedgerEntry {
-  return {
-    id: row.id,
-    ledgerId: row.ledger_id,
-    accountId: row.account_id,
-    type: row.type,
-    amountPaisa: row.amount_paisa,
-    note: row.note,
-    occurredAt: row.occurred_at,
-    createdAt: row.created_at,
-    source: row.source,
-  };
+    return {
+        id: row.id,
+        ledgerId: row.ledger_id,
+        accountId: row.account_id,
+        type: row.type,
+        amountPaisa: row.amount_paisa,
+        note: row.note,
+        occurredAt: row.occurred_at,
+        createdAt: row.created_at,
+        source: row.source,
+        reversalOfEntryId: row.reversal_of_entry_id,
+        reversalReason: row.reversal_reason,
+        replacementForEntryId: row.replacement_for_entry_id,
+    };
 }
 
 function hasSameTransaction(
-  existing: LedgerEntry,
-  incoming: LedgerEntry,
+    existing: LedgerEntry,
+    incoming: LedgerEntry,
 ): boolean {
-  return (
-    existing.ledgerId === incoming.ledgerId &&
-    existing.accountId === incoming.accountId &&
-    existing.type === incoming.type &&
-    existing.amountPaisa === incoming.amountPaisa &&
-    existing.note === incoming.note &&
-    existing.occurredAt === incoming.occurredAt &&
-    existing.source === incoming.source
-  );
+    return (
+        existing.ledgerId === incoming.ledgerId &&
+        existing.accountId === incoming.accountId &&
+        existing.type === incoming.type &&
+        existing.amountPaisa === incoming.amountPaisa &&
+        existing.note === incoming.note &&
+        existing.occurredAt === incoming.occurredAt &&
+        existing.source === incoming.source &&
+        existing.reversalOfEntryId === incoming.reversalOfEntryId &&
+        existing.reversalReason === incoming.reversalReason &&
+        existing.replacementForEntryId === incoming.replacementForEntryId
+    );
 }
+
+const LEDGER_ENTRY_SELECT = `
+    SELECT
+        id,
+        ledger_id,
+        account_id,
+        type,
+        amount_paisa,
+        note,
+        occurred_at,
+        created_at,
+        source,
+        reversal_of_entry_id,
+        reversal_reason,
+        replacement_for_entry_id
+    FROM ledger_entries
+`;
 
 export class SqliteLedgerEntryRepository
-  implements LedgerEntryRepository
-{
-  constructor(private readonly dependencies: Dependencies) {}
+    implements LedgerEntryRepository {
+    constructor(private readonly dependencies: Dependencies) { }
 
-  async save(entry: LedgerEntry, draftId: string): Promise<void> {
-    const { database, generateId, getCurrentTime } = this.dependencies;
+    async save(entry: LedgerEntry, draftId: string): Promise<void> {
+        const { database, generateId, getCurrentTime } = this.dependencies;
 
-    if (!draftId.trim()) {
-      throw new Error('Draft ID is required.');
-    }
-
-    if (!Number.isSafeInteger(entry.amountPaisa) || entry.amountPaisa <= 0) {
-      throw new Error('Transaction amount must be a positive integer.');
-    }
-
-    await database.withExclusiveTransactionAsync(async (transaction) => {
-      const existingRow =
-        await transaction.getFirstAsync<LedgerEntryRow>(
-          `SELECT id, ledger_id, account_id, type, amount_paisa,
-                  note, occurred_at, created_at, source
-           FROM ledger_entries
-           WHERE draft_id = ?`,
-          draftId,
-        );
-
-      if (existingRow) {
-        const existing = mapRow(existingRow);
-
-        if (!hasSameTransaction(existing, entry)) {
-          throw new Error('DRAFT_ID_REUSED_WITH_DIFFERENT_TRANSACTION');
+        if (!draftId.trim()) {
+            throw new Error('Draft ID is required.');
         }
 
-        return;
-      }
+        if (
+            !Number.isSafeInteger(entry.amountPaisa) ||
+            entry.amountPaisa <= 0
+        ) {
+            throw new Error(
+                'Transaction amount must be a positive integer.',
+            );
+        }
 
-      const now = getCurrentTime();
+        await database.withExclusiveTransactionAsync(async (transaction) => {
+            const existingRow =
+                await transaction.getFirstAsync<LedgerEntryRow>(
+                    `
+                        ${LEDGER_ENTRY_SELECT}
+                        WHERE draft_id = ?
+                    `,
+                    draftId,
+                );
 
-      await transaction.runAsync(
-        `INSERT INTO ledger_entries (
-          id, draft_id, ledger_id, account_id, type,
-          amount_paisa, note, occurred_at, created_at,
-          source, revision, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        entry.id,
-        draftId,
-        entry.ledgerId,
-        entry.accountId,
-        entry.type,
-        entry.amountPaisa,
-        entry.note,
-        entry.occurredAt,
-        entry.createdAt,
-        entry.source,
-        1,
-        now,
-      );
+            if (existingRow) {
+                const existing = mapRow(existingRow);
 
-      await transaction.runAsync(
-        `INSERT INTO export_outbox (
-          id, entity_id, operation, status, attempts, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?)`,
-        generateId(),
-        entry.id,
-        'UPSERT',
-        'PENDING',
-        0,
-        now,
-      );
-    });
-  }
+                if (!hasSameTransaction(existing, entry)) {
+                    throw new Error(
+                        'DRAFT_ID_REUSED_WITH_DIFFERENT_TRANSACTION',
+                    );
+                }
 
-  async findByDraftId(draftId: string): Promise<LedgerEntry | null> {
-    const row = await this.dependencies.database.getFirstAsync<LedgerEntryRow>(
-      `SELECT id, ledger_id, account_id, type, amount_paisa,
-              note, occurred_at, created_at, source
-       FROM ledger_entries
-       WHERE draft_id = ?`,
-      draftId,
-    );
+                return;
+            }
 
-    return row ? mapRow(row) : null;
-  }
+            const now = getCurrentTime();
 
-  async findByAccountId(accountId: string): Promise<LedgerEntry[]> {
-    const rows = await this.dependencies.database.getAllAsync<LedgerEntryRow>(
-      `SELECT id, ledger_id, account_id, type, amount_paisa,
-              note, occurred_at, created_at, source
-       FROM ledger_entries
-       WHERE account_id = ?
-       ORDER BY occurred_at DESC, created_at DESC`,
-      accountId,
-    );
-
-    return rows.map(mapRow);
-  }
-
-  async findByLedgerId(ledgerId: string): Promise<LedgerEntry[]> {
-    const rows = await this.dependencies.database.getAllAsync<LedgerEntryRow>(
-      `SELECT id, ledger_id, account_id, type, amount_paisa,
-              note, occurred_at, created_at, source
-       FROM ledger_entries
-       WHERE ledger_id = ?
-       ORDER BY occurred_at DESC, created_at DESC`,
-      ledgerId,
-    );
-
-    return rows.map(mapRow);
-  }
-  async findPageByLedgerId(
-  ledgerId: string,
-  options: {
-    limit: number;
-    offset: number;
-    accountId?: string;
-    type?: LedgerEntry['type'];
-    startDate?: number;
-    endDate?: number;
-    search?: string;
-  },
-): Promise<LedgerEntry[]> {
-  const {
-    limit,
-    offset,
-    accountId,
-    type,
-    startDate,
-    endDate,
-    search,
-  } = options;
-
-  if (
-    !Number.isSafeInteger(limit) ||
-    limit <= 0 ||
-    !Number.isSafeInteger(offset) ||
-    offset < 0
-  ) {
-    throw new Error('INVALID_PAGINATION');
-  }
-
-  const conditions = ['ledger_id = ?'];
-  const parameters: (string | number)[] = [ledgerId];
-
-  if (accountId) {
-    conditions.push('account_id = ?');
-    parameters.push(accountId);
-  }
-
-  if (type) {
-    conditions.push('type = ?');
-    parameters.push(type);
-  }
-
-  if (startDate !== undefined) {
-    conditions.push('occurred_at >= ?');
-    parameters.push(startDate);
-  }
-
-  if (endDate !== undefined) {
-    conditions.push('occurred_at <= ?');
-    parameters.push(endDate);
-  }
-  if (search?.trim()) {
-  conditions.push(`
-    EXISTS (
-      SELECT 1
-      FROM accounts a
-      WHERE a.id = ledger_entries.account_id
-        AND a.ledger_id = ledger_entries.ledger_id
-        AND (
-          LOWER(a.name) LIKE LOWER(?)
-          OR LOWER(COALESCE(ledger_entries.note, '')) LIKE LOWER(?)
+            await transaction.runAsync(
+                `
+        INSERT INTO ledger_entries (
+            id,
+            draft_id,
+            ledger_id,
+            account_id,
+            type,
+            amount_paisa,
+            note,
+            occurred_at,
+            created_at,
+            source,
+            revision,
+            updated_at,
+            reversal_of_entry_id,
+            reversal_reason,
+            replacement_for_entry_id
         )
-    )
-  `);
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+                entry.id,
+                draftId,
+                entry.ledgerId,
+                entry.accountId,
+                entry.type,
+                entry.amountPaisa,
+                entry.note,
+                entry.occurredAt,
+                entry.createdAt,
+                entry.source,
+                1,
+                now,
+                entry.reversalOfEntryId,
+                entry.reversalReason,
+                entry.replacementForEntryId,
+            );
 
-  const searchPattern = `%${search.trim()}%`;
+            await transaction.runAsync(
+                `
+                    INSERT INTO export_outbox (
+                        id,
+                        entity_id,
+                        operation,
+                        status,
+                        attempts,
+                        created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                `,
+                generateId(),
+                entry.id,
+                'UPSERT',
+                'PENDING',
+                0,
+                now,
+            );
+        });
+    }
 
-  parameters.push(searchPattern, searchPattern);
-}
+    async findByDraftId(
+        draftId: string,
+    ): Promise<LedgerEntry | null> {
+        const row =
+            await this.dependencies.database.getFirstAsync<LedgerEntryRow>(
+                `
+                    ${LEDGER_ENTRY_SELECT}
+                    WHERE draft_id = ?
+                `,
+                draftId,
+            );
 
-  const rows = await this.dependencies.database.getAllAsync<LedgerEntryRow>(
-    `SELECT id, ledger_id, account_id, type, amount_paisa,
-            note, occurred_at, created_at, source
-     FROM ledger_entries
-     WHERE ${conditions.join(' AND ')}
-     ORDER BY occurred_at DESC, created_at DESC
-     LIMIT ? OFFSET ?`,
-    ...parameters,
-    limit,
-    offset,
-  );
+        return row ? mapRow(row) : null;
+    }
 
-  return rows.map(mapRow);
-}
+    async findByAccountId(
+        accountId: string,
+    ): Promise<LedgerEntry[]> {
+        const rows =
+            await this.dependencies.database.getAllAsync<LedgerEntryRow>(
+                `
+                    ${LEDGER_ENTRY_SELECT}
+                    WHERE account_id = ?
+                    ORDER BY
+                        occurred_at DESC,
+                        created_at DESC,
+                        id DESC
+                `,
+                accountId,
+            );
+
+        return rows.map(mapRow);
+    }
+
+    async findByLedgerId(
+        ledgerId: string,
+    ): Promise<LedgerEntry[]> {
+        const rows =
+            await this.dependencies.database.getAllAsync<LedgerEntryRow>(
+                `
+                    ${LEDGER_ENTRY_SELECT}
+                    WHERE ledger_id = ?
+                    ORDER BY
+                        occurred_at DESC,
+                        created_at DESC,
+                        id DESC
+                `,
+                ledgerId,
+            );
+
+        return rows.map(mapRow);
+    }
+
+    async findPageByLedgerId(
+        ledgerId: string,
+        options: {
+            limit: number;
+            offset: number;
+            accountId?: string;
+            type?: LedgerEntry['type'];
+            startDate?: number;
+            endDate?: number;
+            search?: string;
+        },
+    ): Promise<LedgerEntry[]> {
+        const {
+            limit,
+            offset,
+            accountId,
+            type,
+            startDate,
+            endDate,
+            search,
+        } = options;
+
+        if (
+            !Number.isSafeInteger(limit) ||
+            limit <= 0 ||
+            !Number.isSafeInteger(offset) ||
+            offset < 0
+        ) {
+            throw new Error('INVALID_PAGINATION');
+        }
+
+        const conditions: string[] = ['ledger_id = ?'];
+        const parameters: (string | number)[] = [ledgerId];
+
+        if (accountId) {
+            conditions.push('account_id = ?');
+            parameters.push(accountId);
+        }
+
+        if (type) {
+            conditions.push('type = ?');
+            parameters.push(type);
+        }
+
+        if (startDate !== undefined) {
+            conditions.push('occurred_at >= ?');
+            parameters.push(startDate);
+        }
+
+        if (endDate !== undefined) {
+            conditions.push('occurred_at <= ?');
+            parameters.push(endDate);
+        }
+
+        if (search?.trim()) {
+            conditions.push(`
+                EXISTS (
+                    SELECT 1
+                    FROM accounts a
+                    WHERE a.id = ledger_entries.account_id
+                      AND a.ledger_id = ledger_entries.ledger_id
+                      AND (
+                          LOWER(a.name) LIKE LOWER(?)
+                          OR LOWER(
+                              COALESCE(ledger_entries.note, '')
+                          ) LIKE LOWER(?)
+                      )
+                )
+            `);
+
+            const searchPattern = `%${search.trim()}%`;
+
+            parameters.push(searchPattern, searchPattern);
+        }
+
+        const rows =
+            await this.dependencies.database.getAllAsync<LedgerEntryRow>(
+                `
+                    ${LEDGER_ENTRY_SELECT}
+                    WHERE ${conditions.join(' AND ')}
+                    ORDER BY
+                        occurred_at DESC,
+                        created_at DESC,
+                        id DESC
+                    LIMIT ? OFFSET ?
+                `,
+                ...parameters,
+                limit,
+                offset,
+            );
+
+        return rows.map(mapRow);
+    }
+
+    async correctTransaction(
+        input: TransactionCorrectionInput,
+    ): Promise<TransactionCorrectionResult> {
+        const { database, generateId, getCurrentTime } = this.dependencies;
+
+        const draftId = input.draftId.trim();
+        const reason = input.reason.trim();
+
+        if (!draftId) {
+            throw new Error('CORRECTION_DRAFT_ID_REQUIRED');
+        }
+
+        if (!reason) {
+            throw new Error('CORRECTION_REASON_REQUIRED');
+        }
+
+        if (input.mode === 'REVERSE_AND_REPLACE') {
+            if (
+                !Number.isSafeInteger(input.replacement.amountPaisa) ||
+                input.replacement.amountPaisa <= 0
+            ) {
+                throw new Error('INVALID_REPLACEMENT_AMOUNT');
+            }
+        }
+
+        let correctionResult: TransactionCorrectionResult | null = null;
+
+        await database.withExclusiveTransactionAsync(
+            async (transaction) => {
+                const reversalDraftId = `${draftId}:reversal`;
+                const replacementDraftId = `${draftId}:replacement`;
+
+                // 1. Check whether this correction was already committed.
+                // This makes retries safe after an interrupted UI request.
+                const existingReversalRow =
+                    await transaction.getFirstAsync<LedgerEntryRow>(
+                        `
+                        ${LEDGER_ENTRY_SELECT}
+                        WHERE draft_id = ?
+                    `,
+                        reversalDraftId,
+                    );
+
+                if (existingReversalRow) {
+                    const reversal = mapRow(existingReversalRow);
+
+                    const isSameCorrection =
+                        reversal.reversalOfEntryId === input.originalEntryId &&
+                        reversal.reversalReason === reason &&
+                        reversal.ledgerId === input.ledgerId;
+
+                    if (!isSameCorrection) {
+                        throw new Error(
+                            'CORRECTION_DRAFT_ID_REUSED',
+                        );
+                    }
+
+                    const existingReplacementRow =
+                        await transaction.getFirstAsync<LedgerEntryRow>(
+                            `
+                            ${LEDGER_ENTRY_SELECT}
+                            WHERE draft_id = ?
+                        `,
+                            replacementDraftId,
+                        );
+
+                    const replacement = existingReplacementRow
+                        ? mapRow(existingReplacementRow)
+                        : null;
+
+                    if (input.mode === 'REVERSE_ONLY' && replacement) {
+                        throw new Error(
+                            'CORRECTION_DRAFT_ID_REUSED',
+                        );
+                    }
+
+                    if (input.mode === 'REVERSE_AND_REPLACE') {
+                        const requested = input.replacement;
+
+                        if (
+                            !replacement ||
+                            replacement.replacementForEntryId !==
+                            input.originalEntryId ||
+                            replacement.ledgerId !== input.ledgerId ||
+                            replacement.accountId !== reversal.accountId ||
+                            replacement.type !== requested.type ||
+                            replacement.amountPaisa !==
+                            requested.amountPaisa ||
+                            replacement.note !== requested.note ||
+                            replacement.occurredAt !==
+                            requested.occurredAt ||
+                            replacement.source !== requested.source
+                        ) {
+                            throw new Error(
+                                'CORRECTION_DRAFT_ID_REUSED',
+                            );
+                        }
+                    }
+
+                    correctionResult = {
+                        reversal,
+                        replacement,
+                    };
+
+                    return;
+                }
+
+                // 2. Fetch the original transaction.
+                const originalRow =
+                    await transaction.getFirstAsync<LedgerEntryRow>(
+                        `
+                        ${LEDGER_ENTRY_SELECT}
+                        WHERE id = ?
+                          AND ledger_id = ?
+                          AND deleted_at IS NULL
+                    `,
+                        input.originalEntryId,
+                        input.ledgerId,
+                    );
+
+                if (!originalRow) {
+                    throw new Error('ORIGINAL_TRANSACTION_NOT_FOUND');
+                }
+
+                const original = mapRow(originalRow);
+
+                // A reversal entry cannot itself be reversed.
+                if (original.reversalOfEntryId !== null) {
+                    throw new Error(
+                        'CANNOT_REVERSE_A_REVERSAL',
+                    );
+                }
+
+                // 3. Reject an original that already has a reversal.
+                const existingReversal =
+                    await transaction.getFirstAsync<{ id: string }>(
+                        `
+                        SELECT id
+                        FROM ledger_entries
+                        WHERE reversal_of_entry_id = ?
+                    `,
+                        original.id,
+                    );
+
+                if (existingReversal) {
+                    throw new Error(
+                        'TRANSACTION_ALREADY_REVERSED',
+                    );
+                }
+
+                // 4. Reject an entry that already has a replacement.
+                // The latest replacement can still be corrected because
+                // its own ID is different from the preceding entry's ID.
+                const existingReplacement =
+                    await transaction.getFirstAsync<{ id: string }>(
+                        `
+                        SELECT id
+                        FROM ledger_entries
+                        WHERE replacement_for_entry_id = ?
+                    `,
+                        original.id,
+                    );
+
+                if (existingReplacement) {
+                    throw new Error(
+                        'TRANSACTION_ALREADY_REPLACED',
+                    );
+                }
+
+                const now = getCurrentTime();
+
+                // 5. Create the reversal.
+                const reversal: LedgerEntry = {
+                    id: generateId(),
+                    ledgerId: original.ledgerId,
+                    accountId: original.accountId,
+                    type: original.type,
+                    amountPaisa: original.amountPaisa,
+                    note: null,
+                    occurredAt: now,
+                    createdAt: now,
+                    source: 'MANUAL',
+                    reversalOfEntryId: original.id,
+                    reversalReason: reason,
+                    replacementForEntryId: null,
+                };
+
+                // 6. Create the optional replacement.
+                const replacement: LedgerEntry | null =
+                    input.mode === 'REVERSE_AND_REPLACE'
+                        ? {
+                            id: generateId(),
+                            ledgerId: original.ledgerId,
+                            accountId: original.accountId,
+                            type: input.replacement.type,
+                            amountPaisa:
+                                input.replacement.amountPaisa,
+                            note: input.replacement.note,
+                            occurredAt:
+                                input.replacement.occurredAt,
+                            createdAt: now,
+                            source: input.replacement.source,
+                            reversalOfEntryId: null,
+                            reversalReason: null,
+                            replacementForEntryId: original.id,
+                        }
+                        : null;
+
+                // 7. Persist entries and outbox records atomically.
+                const persistEntry = async (
+                    entry: LedgerEntry,
+                    entryDraftId: string,
+                ): Promise<void> => {
+                    await transaction.runAsync(
+                        `
+                        INSERT INTO ledger_entries (
+                            id,
+                            draft_id,
+                            ledger_id,
+                            account_id,
+                            type,
+                            amount_paisa,
+                            note,
+                            occurred_at,
+                            created_at,
+                            source,
+                            revision,
+                            updated_at,
+                            reversal_of_entry_id,
+                            reversal_reason,
+                            replacement_for_entry_id
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    `,
+                        entry.id,
+                        entryDraftId,
+                        entry.ledgerId,
+                        entry.accountId,
+                        entry.type,
+                        entry.amountPaisa,
+                        entry.note,
+                        entry.occurredAt,
+                        entry.createdAt,
+                        entry.source,
+                        1,
+                        now,
+                        entry.reversalOfEntryId,
+                        entry.reversalReason,
+                        entry.replacementForEntryId,
+                    );
+
+                    await transaction.runAsync(
+                        `
+                        INSERT INTO export_outbox (
+                            id,
+                            entity_id,
+                            operation,
+                            status,
+                            attempts,
+                            created_at
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    `,
+                        generateId(),
+                        entry.id,
+                        'UPSERT',
+                        'PENDING',
+                        0,
+                        now,
+                    );
+                };
+
+                await persistEntry(reversal, reversalDraftId);
+
+                if (replacement) {
+                    await persistEntry(
+                        replacement,
+                        replacementDraftId,
+                    );
+                }
+
+                correctionResult = {
+                    reversal,
+                    replacement,
+                };
+            },
+        );
+        if (!correctionResult) {
+            throw new Error(
+                'TRANSACTION_CORRECTION_RESULT_MISSING',
+            );
+        }
+
+        return correctionResult;
+    }
 }

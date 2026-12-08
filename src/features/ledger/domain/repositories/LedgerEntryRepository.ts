@@ -1,10 +1,18 @@
 import type { LedgerEntry } from '../entities/LedgerEntry';
+import type {
+    TransactionCorrectionInput,
+    TransactionCorrectionResult,
+} from '../types/TransactionCorrection';
 
 export interface LedgerEntryRepository {
     save(
         entry: LedgerEntry,
         draftId: string,
     ): Promise<void>;
+
+    correctTransaction(
+        input: TransactionCorrectionInput,
+    ): Promise<TransactionCorrectionResult>;
 
     findByDraftId(
         draftId: string,
@@ -17,6 +25,7 @@ export interface LedgerEntryRepository {
     findByLedgerId(
         ledgerId: string,
     ): Promise<LedgerEntry[]>;
+
     findPageByLedgerId(
         ledgerId: string,
         options: {
