@@ -37,6 +37,7 @@ function AppNavigator() {
                 <Stack.Screen name="people" />
                 <Stack.Screen name="people/[id]" />
                 <Stack.Screen name="transaction-history" />
+                <Stack.Screen name="voice-test" />
             </Stack.Protected>
         </Stack>
     );

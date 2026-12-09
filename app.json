@@ -35,6 +35,15 @@
                     "imageWidth": 76
                 }
             ],
+            [
+                "expo-speech-recognition",
+                {
+                    "microphonePermission": "Nepali Ledger uses your microphone to transcribe ledger transactions.",
+                    "androidSpeechServicePackages": [
+                        "com.google.android.googlequicksearchbox"
+                    ]
+                }
+            ],
             "expo-sqlite",
             "react-native-nitro-google-signin"
         ],
