@@ -17,6 +17,13 @@ import { GoogleAuthRepositoryImpl } from '@/features/google/data/repositories/Go
 import { createConnectGoogleAccountUseCase } from '@/features/google/application/usecases/connectGoogleAccount';
 import { createDisconnectGoogleAccountUseCase } from '@/features/google/application/usecases/disconnectGoogleAccount';
 import { createGetConnectedGoogleAccountUseCase } from '@/features/google/application/usecases/getConnectedGoogleAccount';
+import { GoogleSignInDataSourceImpl } from '@/features/auth/data/datasources/GoogleSignInDataSource';
+import { FirebaseAuthDataSourceImpl } from '@/features/auth/data/datasources/FirebaseAuthDataSource';
+import { FirebaseAuthRepositoryImpl } from '@/features/auth/data/repositories/FirebaseAuthRepositoryImpl';
+import { createSignInWithGoogleUseCase } from '@/features/auth/application/usecases/signInWithGoogle';
+import { createSignOutUseCase } from '@/features/auth/application/usecases/signOut';
+import { createGetCurrentUserUseCase } from '@/features/auth/application/usecases/getCurrentUser';
+import { createObserveAuthStateUseCase } from '@/features/auth/application/usecases/observeAuthState';
 export async function createAppDependencies() {
     const database = await getDatabase();
     const ledgerId = 'default-ledger';
@@ -83,6 +90,22 @@ export async function createAppDependencies() {
         createGetConnectedGoogleAccountUseCase({
             googleAuthRepository,
         });
+    const googleSignInDataSource = new GoogleSignInDataSourceImpl();
+    const firebaseAuthDataSource = new FirebaseAuthDataSourceImpl();
+    const authRepository = new FirebaseAuthRepositoryImpl(
+        firebaseAuthDataSource,
+        googleSignInDataSource,
+    );
+    const authSignInWithGoogle = createSignInWithGoogleUseCase({
+        authRepository,
+    });
+    const authSignOut = createSignOutUseCase({ authRepository });
+    const authGetCurrentUser = createGetCurrentUserUseCase({
+        authRepository,
+    });
+    const authObserveState = createObserveAuthStateUseCase({
+        authRepository,
+    });
     return {
         ledgerId,
         accountRepository,
@@ -100,6 +123,13 @@ export async function createAppDependencies() {
         connectGoogleAccount,
         disconnectGoogleAccount,
         getConnectedGoogleAccount,
+        googleSignInDataSource,
+        firebaseAuthDataSource,
+        authRepository,
+        authSignInWithGoogle,
+        authSignOut,
+        authGetCurrentUser,
+        authObserveState,
     };
 }
 
