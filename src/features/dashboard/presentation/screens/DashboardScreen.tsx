@@ -15,6 +15,7 @@ import { RecentTransactionItem } from '../components/RecentTransactionItem';
 import { SummaryCard } from '../components/SummaryCard';
 import { DashboardEmptyState } from '../components/DashboardEmptyState';
 import { useDashboardViewModel } from '../viewmodels/useDashboardViewModel';
+import { ConnectGoogleButton } from '@/features/google/presentation/components/ConnectGoogleButton';
 
 export default function DashboardScreen() {
   const { language, setLanguage, t } = useLanguage();
@@ -63,6 +64,7 @@ export default function DashboardScreen() {
       </View>
 
       <Text style={styles.greeting}>{t('greeting')}</Text>
+      <ConnectGoogleButton />
       <Text style={styles.heading}>{t('dashboard')}</Text>
 
       <SummaryCard

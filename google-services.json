@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "164080763984",
+    "project_id": "nepali-voice-ledger",
+    "storage_bucket": "nepali-voice-ledger.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:164080763984:android:651b8b9090868ed64b3d55",
+        "android_client_info": {
+          "package_name": "com.anonymous.nepaliledger"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "164080763984-5hk39btv1jairott6jus14i149v0mpm2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.anonymous.nepaliledger",
+            "certificate_hash": "617c323d300c70f5987734d447b11c35d0278ec6"
+          }
+        },
+        {
+          "client_id": "164080763984-qi4msb4o5gh2392p6qqcr26mtmuofd5a.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBn6sUDj6JEkopZJjmpkJgOJJuddzWHtDw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "164080763984-qi4msb4o5gh2392p6qqcr26mtmuofd5a.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

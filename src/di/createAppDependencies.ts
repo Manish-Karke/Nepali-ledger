@@ -12,6 +12,11 @@ import { createCreateAccountUseCase } from '../features/ledger/application/useca
 import { createGetAccountsUseCase } from '../features/ledger/application/usecases/getAccounts';
 import { createSaveTransactionUseCase } from '../features/ledger/application/usecases/saveTransaction';
 import { createCorrectTransactionUseCase } from '@/features/ledger/domain/usecases/correctTransactionUseCase';
+import { GoogleAuthDataSourceImpl } from '@/features/google/data/datasources/GoogleAuthDataSource';
+import { GoogleAuthRepositoryImpl } from '@/features/google/data/repositories/GoogleAuthRepositoryImpl';
+import { createConnectGoogleAccountUseCase } from '@/features/google/application/usecases/connectGoogleAccount';
+import { createDisconnectGoogleAccountUseCase } from '@/features/google/application/usecases/disconnectGoogleAccount';
+import { createGetConnectedGoogleAccountUseCase } from '@/features/google/application/usecases/getConnectedGoogleAccount';
 export async function createAppDependencies() {
     const database = await getDatabase();
     const ledgerId = 'default-ledger';
@@ -27,8 +32,8 @@ export async function createAppDependencies() {
         getCurrentTime: () => Date.now(),
     });
     const correctTransaction = createCorrectTransactionUseCase({
-    ledgerEntryRepository,
-});
+        ledgerEntryRepository,
+    });
     // Development-only seed: insert mock accounts if missing.
     for (const account of MOCK_ACCOUNTS) {
         const existing = await accountRepository.findById(account.id);
@@ -60,10 +65,24 @@ export async function createAppDependencies() {
         ledgerEntryRepository,
     });
     const getTransactionHistory = createGetTransactionHistoryUseCase({
-    accountRepository,
-    ledgerEntryRepository,
-    ledgerId,
-});
+        accountRepository,
+        ledgerEntryRepository,
+        ledgerId,
+    });
+    const googleAuthDataSource = new GoogleAuthDataSourceImpl();
+    const googleAuthRepository = new GoogleAuthRepositoryImpl(
+        googleAuthDataSource,
+    );
+    const connectGoogleAccount = createConnectGoogleAccountUseCase({
+        googleAuthRepository,
+    });
+    const disconnectGoogleAccount = createDisconnectGoogleAccountUseCase({
+        googleAuthRepository,
+    });
+    const getConnectedGoogleAccount =
+        createGetConnectedGoogleAccountUseCase({
+            googleAuthRepository,
+        });
     return {
         ledgerId,
         accountRepository,
@@ -76,6 +95,11 @@ export async function createAppDependencies() {
         getTransactionHistory,
         correctTransaction,
         generateId,
+        googleAuthDataSource,
+        googleAuthRepository,
+        connectGoogleAccount,
+        disconnectGoogleAccount,
+        getConnectedGoogleAccount,
     };
 }
 
