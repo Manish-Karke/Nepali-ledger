@@ -24,6 +24,7 @@ import { InlineAddPersonForm } from '../features/ledger/presentation/components/
 
 import type { TransactionType } from '../features/ledger/domain/types/TransactionType';
 import type { Account } from '../features/ledger/domain/entities/Account';
+import type { MoneyAccount } from '../features/money/domain/entities/MoneyAccount';
 
 const MAX_VISIBLE_ACCOUNTS = 3;
 
@@ -60,11 +61,14 @@ export default function AddTransactionScreen() {
     ? routeAccountId[0]
     : routeAccountId;
 
-  const { getAccounts, createAccount } = useAppDependencies();
+  const { getAccounts, createAccount, getMoneyAccounts } =
+    useAppDependencies();
   const { t } = useLanguage();
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountId, setAccountId] = useState<string | null>(null);
+  const [moneyAccounts, setMoneyAccounts] = useState<MoneyAccount[]>([]);
+  const [moneyAccountId, setMoneyAccountId] = useState<string | null>(null);
 
   const [amount, setAmount] = useState('');
   const [type, setType] = useState<TransactionType>('LENT');
@@ -85,11 +89,31 @@ export default function AddTransactionScreen() {
         setLoadFailed(false);
 
         try {
-          const result = await getAccounts();
+          const [result, loadedMoneyAccounts] = await Promise.all([
+            getAccounts(),
+            getMoneyAccounts(),
+          ]);
 
           if (!active) return;
 
           setAccounts(result);
+          setMoneyAccounts(loadedMoneyAccounts);
+
+          setMoneyAccountId((currentMoneyAccountId) => {
+            if (
+              currentMoneyAccountId &&
+              loadedMoneyAccounts.some(
+                (account) => account.id === currentMoneyAccountId,
+              )
+            ) {
+              return currentMoneyAccountId;
+            }
+            return (
+              loadedMoneyAccounts.find((account) => account.isDefault)?.id ??
+              loadedMoneyAccounts[0]?.id ??
+              null
+            );
+          });
 
           setAccountId((currentId) => {
             // Preselect the person passed from Person Details.
@@ -126,7 +150,7 @@ export default function AddTransactionScreen() {
       return () => {
         active = false;
       };
-    }, [getAccounts, requestedAccountId]),
+    }, [getAccounts, getMoneyAccounts, requestedAccountId]),
   );
 
   // Keep the selected person visible within the maximum of three.
@@ -178,9 +202,29 @@ export default function AddTransactionScreen() {
     setLoadFailed(false);
 
     try {
-      const result = await getAccounts();
+      const [result, loadedMoneyAccounts] = await Promise.all([
+        getAccounts(),
+        getMoneyAccounts(),
+      ]);
 
       setAccounts(result);
+      setMoneyAccounts(loadedMoneyAccounts);
+
+      setMoneyAccountId((currentMoneyAccountId) => {
+        if (
+          currentMoneyAccountId &&
+          loadedMoneyAccounts.some(
+            (account) => account.id === currentMoneyAccountId,
+          )
+        ) {
+          return currentMoneyAccountId;
+        }
+        return (
+          loadedMoneyAccounts.find((account) => account.isDefault)?.id ??
+          loadedMoneyAccounts[0]?.id ??
+          null
+        );
+      });
 
       setAccountId((currentId) => {
         if (
@@ -208,9 +252,13 @@ export default function AddTransactionScreen() {
   function handleReview() {
     const selectedAccount =
       accounts.find((account) => account.id === accountId) ?? null;
+    const selectedMoneyAccount =
+      moneyAccounts.find((account) => account.id === moneyAccountId) ?? null;
 
     const result = createDraft({
       account: selectedAccount,
+      moneyAccountId: selectedMoneyAccount?.id ?? null,
+      moneyAccountName: selectedMoneyAccount?.name ?? null,
       amount,
       type,
       note,
@@ -334,6 +382,46 @@ export default function AddTransactionScreen() {
         ))}
       </View>
 
+      {/* Money account */}
+      <Text style={styles.label}>{t('moneyAccountLabel')}</Text>
+
+      {moneyAccounts.length === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.error}>{t('noActiveMoneyAccount')}</Text>
+        </View>
+      ) : (
+        <View style={styles.moneyAccountList}>
+          {moneyAccounts.map((moneyAccount) => (
+            <Pressable
+              key={moneyAccount.id}
+              onPress={() => {
+                setMoneyAccountId(moneyAccount.id);
+                setError(null);
+              }}
+              style={[
+                styles.accountOption,
+                moneyAccountId === moneyAccount.id && styles.selectedOption,
+              ]}
+            >
+              <View style={styles.accountDetails}>
+                <Text style={styles.accountName}>
+                  {moneyAccount.name}
+                </Text>
+                <Text style={styles.phoneNumber}>
+                  {moneyAccount.accountType === 'CASH'
+                    ? t('cashAccountType')
+                    : t('bankAccountType')}
+                </Text>
+              </View>
+
+              {moneyAccountId === moneyAccount.id && (
+                <Text style={styles.selectedMark}>✓</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      )}
+
       {/* Amount */}
       <Text style={styles.label}>{t('amount')}</Text>
 
@@ -454,6 +542,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     padding: 16,
     borderRadius: 10,
+  },
+  moneyAccountList: {
+    marginBottom: 4,
   },
   input: {
     backgroundColor: '#FFFFFF',

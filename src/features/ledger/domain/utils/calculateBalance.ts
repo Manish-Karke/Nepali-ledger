@@ -3,6 +3,13 @@ import type { LedgerEntry } from '../entities/LedgerEntry';
 
 export function calculateBalance(entries: LedgerEntry[]): number {
     return entries.reduce((balance, entry) => {
+        if (
+            !Number.isSafeInteger(entry.amountPaisa) ||
+            entry.amountPaisa < 0
+        ) {
+            throw new Error('INVALID_LEDGER_ENTRY_AMOUNT');
+        }
+
         let effect: number;
 
         switch (entry.type) {
@@ -29,6 +36,10 @@ export function calculateBalance(entries: LedgerEntry[]): number {
             effect = -effect;
         }
 
-        return balance + effect;
+        const nextBalance = balance + effect;
+        if (!Number.isSafeInteger(nextBalance)) {
+            throw new Error('LEDGER_BALANCE_EXCEEDS_SAFE_INTEGER');
+        }
+        return nextBalance;
     }, 0);
 }

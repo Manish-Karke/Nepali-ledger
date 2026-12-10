@@ -1,40 +1,31 @@
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useReducer, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { useAppDependencies } from '@/di/AppDependenciesProvider';
 
-import type { DashboardSummary } from '../../application/usecases/getDashboardSummary';
 import { createGetDashboardSummaryUseCase } from '../../application/usecases/getDashboardSummary';
 
-import type { RecentTransaction } from '../../application/usecases/getRecentTransactions';
 import { createGetRecentTransactionsUseCase } from '../../application/usecases/getRecentTransactions';
-
-const INITIAL_SUMMARY: DashboardSummary = {
-    totalLentPaisa: 0,
-    totalBorrowedPaisa: 0,
-    totalRepaymentReceivedPaisa: 0,
-    totalRepaymentMadePaisa: 0,
-    netOutstandingPaisa: 0,
-    peopleCount: 0,
-    transactionCount: 0,
-};
+import {
+    dashboardViewModelReducer,
+    INITIAL_DASHBOARD_VIEW_MODEL_STATE,
+    loadDashboardData,
+    selectDashboardMoneyBalances,
+} from './dashboardViewModelState';
 
 export function useDashboardViewModel() {
     const {
         accountRepository,
         ledgerEntryRepository,
+        getMoneyBalances,
         ledgerId,
     } = useAppDependencies();
 
-    const [summary, setSummary] =
-        useState<DashboardSummary>(INITIAL_SUMMARY);
-
-    const [recentTransactions, setRecentTransactions] =
-        useState<RecentTransaction[]>([]);
-
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [state, dispatch] = useReducer(
+        dashboardViewModelReducer,
+        INITIAL_DASHBOARD_VIEW_MODEL_STATE,
+    );
 
     const hasLoaded = useRef(false);
 
@@ -56,25 +47,22 @@ export function useDashboardViewModel() {
     const reload = useCallback(async () => {
         const requestId = ++requestIdRef.current;
 
-        if (!hasLoaded.current) {
-            setIsLoading(true);
-        }
-
-        setError(null);
+        const isInitialLoad = !hasLoaded.current;
+        dispatch({ type: 'LOAD_STARTED', isInitialLoad });
 
         try {
-            const [nextSummary, nextTransactions] = await Promise.all([
-                getDashboardSummary(),
-                getRecentTransactions(10),
-            ]);
+            const data = await loadDashboardData(
+                getDashboardSummary,
+                getRecentTransactions,
+                getMoneyBalances,
+            );
 
             // Ignore outdated requests.
             if (requestId !== requestIdRef.current) {
                 return;
             }
 
-            setSummary(nextSummary);
-            setRecentTransactions(nextTransactions);
+            dispatch({ type: 'LOAD_SUCCEEDED', data });
             hasLoaded.current = true;
         } catch (cause) {
             if (requestId !== requestIdRef.current) {
@@ -82,13 +70,12 @@ export function useDashboardViewModel() {
             }
 
             console.error('Dashboard loading failed:', cause);
-            setError('DASHBOARD_LOAD_FAILED');
-        } finally {
-            if (requestId === requestIdRef.current) {
-                setIsLoading(false);
-            }
+            dispatch({
+                type: 'LOAD_FAILED',
+                error: 'DASHBOARD_LOAD_FAILED',
+            });
         }
-    }, [getDashboardSummary, getRecentTransactions]);
+    }, [getDashboardSummary, getRecentTransactions, getMoneyBalances]);
 
     useFocusEffect(
         useCallback(() => {
@@ -96,11 +83,19 @@ export function useDashboardViewModel() {
         }, [reload]),
     );
 
+    const moneyBalanceView = useMemo(
+        () => selectDashboardMoneyBalances(state.moneyBalances),
+        [state.moneyBalances],
+    );
+
     return {
-        summary,
-        recentTransactions,
-        isLoading,
-        error,
+        summary: state.summary,
+        recentTransactions: state.recentTransactions,
+        ...moneyBalanceView,
+        isLoading: state.isLoading,
+        isRefreshing: state.isRefreshing,
+        error: state.error,
         reload,
+        refresh: reload,
     };
 }

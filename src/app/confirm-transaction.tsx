@@ -56,7 +56,9 @@ export default function ConfirmTransactionScreen() {
                     'कारोबार सुरक्षित भएन',
                     result.error === 'ACCOUNT_NOT_FOUND'
                         ? 'यो व्यक्ति फेला परेन।'
-                        : 'कारोबारको विवरण जाँच गर्नुहोस्।',
+                        : result.error === 'MONEY_ACCOUNT_NOT_FOUND'
+                            ? 'पैसाको खाता फेला परेन।'
+                            : 'कारोबारको विवरण जाँच गर्नुहोस्।',
                 );
                 return;
             }
@@ -82,6 +84,15 @@ export default function ConfirmTransactionScreen() {
                 <Text style={styles.value}>
                     {TYPE_LABELS[draft.type]}
                 </Text>
+
+                {draft.moneyAccountName ? (
+                    <>
+                        <Text style={styles.label}>पैसाको खाता</Text>
+                        <Text style={styles.value}>
+                            {draft.moneyAccountName}
+                        </Text>
+                    </>
+                ) : null}
 
                 <Text style={styles.label}>रकम</Text>
                 <Text style={styles.amount}>

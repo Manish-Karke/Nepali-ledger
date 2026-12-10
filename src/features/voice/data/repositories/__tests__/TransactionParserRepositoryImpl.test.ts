@@ -64,6 +64,24 @@ describe('TransactionParserRepositoryImpl', () => {
             'LENT',
             '2000',
         ],
+        [
+            'अस्मिताले मलाई रु.५००० दिई',
+            'अस्मिता',
+            'BORROWED',
+            '5000',
+        ],
+        [
+            'रामले मलाई पाँच हजार रुपैयाँ दियो।',
+            'राम',
+            'BORROWED',
+            '5000',
+        ],
+        [
+            'रामले मलाई पाँच हजार रुपैयाँ दिए।',
+            'राम',
+            'BORROWED',
+            '5000',
+        ],
     ])(
         'parses "%s"',
         (utterance, personName, type, amountRupees) => {
@@ -78,6 +96,60 @@ describe('TransactionParserRepositoryImpl', () => {
             });
         },
     );
+
+    it.each([
+        ['५००००', '50000'],
+        ['५० हजार', '50000'],
+        ['पचास हजार', '50000'],
+        ['१ लाख ५० हजार', '150000'],
+        ['एक लाख पचास हजार', '150000'],
+        ['दुई लाख पचास हजार', '250000'],
+        ['Two lakh fifty thousand', '250000'],
+        ['रु ५० हजार', '50000'],
+        ['रु. ५० हजार रुपैयाँ', '50000'],
+        ['५० हजार रुपैयाँ', '50000'],
+        ['NPR 50,000', '50000'],
+    ])('extracts %s as NPR %s', (amount, expectedRupees) => {
+        expect(parser.parse(`रामलाई ${amount} दिएको छु।`)).toMatchObject({
+            status: 'success',
+            intent: {
+                personName: 'राम',
+                type: 'LENT',
+                amountRupees: expectedRupees,
+            },
+        });
+    });
+
+    it.each([
+        'हजार',
+        'लाख पचास हजार',
+        'पचास and',
+        '५० हजार २०२४',
+        '५० र २०',
+        '०',
+        '-५०',
+        '५०.१२५',
+        '90071992547410',
+        '५० र ५०',
+    ])('asks for amount clarification for ambiguous or invalid expression %s', (
+        amount,
+    ) => {
+        expect(parser.parse(`रामलाई ${amount} दिएको छु।`)).toEqual({
+            status: 'clarification',
+            fields: ['amount'],
+        });
+    });
+
+    it('preserves decimal rupee amounts', () => {
+        expect(parser.parse('I lent Ram 500.50 rupees.')).toMatchObject({
+            status: 'success',
+            intent: {
+                personName: 'Ram',
+                type: 'LENT',
+                amountRupees: '500.5',
+            },
+        });
+    });
 
     it('asks for direction when a repayment does not say who repaid whom', () => {
         expect(parser.parse('रामले पाँच सय रुपैयाँ फिर्ता गर्‍यो।')).toEqual({

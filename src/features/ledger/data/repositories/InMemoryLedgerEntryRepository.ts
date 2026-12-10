@@ -386,6 +386,9 @@ export class InMemoryLedgerEntryRepository
             id: generateId(),
             ledgerId: original.ledgerId,
             accountId: original.accountId,
+            ...(original.moneyAccountId !== undefined
+                ? { moneyAccountId: original.moneyAccountId }
+                : {}),
             type: original.type,
             amountPaisa: original.amountPaisa,
             note: null,
@@ -404,6 +407,9 @@ export class InMemoryLedgerEntryRepository
                     id: generateId(),
                     ledgerId: original.ledgerId,
                     accountId: original.accountId,
+                    ...(original.moneyAccountId !== undefined
+                        ? { moneyAccountId: original.moneyAccountId }
+                        : {}),
                     type: input.replacement.type,
                     amountPaisa: input.replacement.amountPaisa,
                     note: input.replacement.note,
@@ -483,6 +489,8 @@ export class InMemoryLedgerEntryRepository
         return (
             existing.ledgerId === incoming.ledgerId &&
             existing.accountId === incoming.accountId &&
+            (existing.moneyAccountId ?? null) ===
+                (incoming.moneyAccountId ?? null) &&
             existing.type === incoming.type &&
             existing.amountPaisa === incoming.amountPaisa &&
             existing.note === incoming.note &&

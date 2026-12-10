@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { migrateDatabase } from './migrations';
+import { migrateDatabase } from './migrations/migration';
 
 const DATABASE_NAME = 'nepali-ledger.db';
 

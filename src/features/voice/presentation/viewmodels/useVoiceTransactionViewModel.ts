@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { parseAmountToPaisa } from '../../../ledger/domain/utils/parseAmountToPaisa';
-import type { TransactionDraft } from '../../../ledger/application/drafts/TransactionDraft';
 import type { TransactionType } from '../../../ledger/domain/types/TransactionType';
 import { useAppDependencies } from '../../../../di/AppDependenciesProvider';
 import { startSpeechRecognition } from '../../application/usecases/startSpeechRecognition';
@@ -9,13 +8,16 @@ import type { SpeechRecognitionResult } from '../../domain/entities/SpeechRecogn
 import type { Account } from '../../../ledger/domain/entities/Account';
 import type { ParseLedgerUtteranceResult } from '../../application/usecases/parseLedgerUtterance';
 import { createVoiceRecognitionResultHandler } from './voiceRecognitionResultHandler';
+import type { VoiceTransactionDraft } from '../../domain/entities/VoiceTransactionDraft';
+import { resolveVoiceTransactionAccount } from '../../application/usecases/resolveVoiceTransactionAccount';
+import type { VoiceAccountResolution } from '../../application/usecases/resolveVoiceTransactionAccount';
 
 export function useVoiceTransactionViewModel() {
     const {
         speechRecognitionRepository,
         parseLedgerUtterance,
         getAccounts,
-        saveTransaction,
+        confirmVoiceTransaction,
     } = useAppDependencies();
 
     const [transcript, setTranscript] = useState('');
@@ -25,11 +27,15 @@ export function useVoiceTransactionViewModel() {
     const [accountsLoadError, setAccountsLoadError] = useState(false);
     const [isRecognizing, setIsRecognizing] = useState(false);
     const [isParsing, setIsParsing] = useState(false);
-    const [hasSaved, setHasSaved] = useState(false);
     const hasSavedRef = useRef(false);
     const [parseResult, setParseResult] =
         useState<ParseLedgerUtteranceResult | null>(null);
-    const [draft, setDraft] = useState<TransactionDraft | null>(null);
+    const [draft, setDraft] = useState<VoiceTransactionDraft | null>(null);
+    const [isReviewingDraft, setIsReviewingDraft] = useState(false);
+    const [accountResolution, setAccountResolution] =
+        useState<VoiceAccountResolution | null>(null);
+    const [newAccountName, setNewAccountName] = useState('');
+    const [newAccountPhone, setNewAccountPhone] = useState('');
     const [amountText, setAmountText] = useState('');
     const [noteText, setNoteText] = useState('');
     const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
@@ -102,7 +108,12 @@ export function useVoiceTransactionViewModel() {
             requestIdRef.current += 1;
 
             if (isRecognizingRef.current) {
-                console.warn('[VOICE LIFECYCLE] Aborting active recognition');
+                console.warn('[VOICE LIFECYCLE] Abort requested', {
+                    timestamp: Date.now(),
+                    caller: 'useVoiceTransactionViewModel.cleanup',
+                    reason: 'viewmodel-unmounted',
+                    requestId: requestIdRef.current,
+                });
                 speechRecognitionRepository.abort();
             }
         };
@@ -130,6 +141,13 @@ export function useVoiceTransactionViewModel() {
             setError(null);
             setParseResult(null);
             setDraft(null);
+            setIsReviewingDraft(false);
+            setAccountResolution(null);
+            setNewAccountName('');
+            setNewAccountPhone('');
+            setAccountResolution(null);
+            setNewAccountName('');
+            setNewAccountPhone('');
 
             console.log('[VOICE] Final utterance:', utterance);
 
@@ -148,15 +166,69 @@ export function useVoiceTransactionViewModel() {
                 ) {
                     setParseResult(result);
 
-                    if (result.status === 'ready_for_confirmation') {
-                        setDraft(result.draft);
-                        setAmountText(
-                            String(result.draft.amountPaisa / 100),
-                        );
-                        setNoteText(result.draft.note ?? '');
-                        setSelectedAccountId(result.draft.accountId);
-                        selectedAccountIdRef.current =
-                            result.draft.accountId;
+                    if (
+                        result.status === 'ready_for_confirmation' ||
+                        result.status === 'clarification'
+                    ) {
+                        const intent =
+                            'intent' in result
+                                ? result.intent
+                                : null;
+                        if (intent) {
+                            const parsedAmountPaisa =
+                                result.status === 'ready_for_confirmation'
+                                    ? result.draft.amountPaisa
+                                    : null;
+                            const amountResult =
+                                parsedAmountPaisa === null
+                                    ? parseAmountToPaisa(intent.amountRupees)
+                                    : null;
+                            const amountPaisa =
+                                parsedAmountPaisa ??
+                                (amountResult?.success
+                                    ? amountResult.amountPaisa
+                                    : 0);
+                            const resolution = resolveVoiceTransactionAccount(
+                                intent,
+                                accountsRef.current,
+                            );
+                            setAccountResolution(resolution);
+
+                            if (resolution.status === 'exact') {
+                                const voiceDraft: VoiceTransactionDraft = {
+                                    draftId: `${requestId}-${Date.now()}`,
+                                    existingAccountId: resolution.account.id,
+                                    personName: resolution.account.name,
+                                    newAccountPhoneNumber: null,
+                                    amountPaisa,
+                                    type: intent.type,
+                                    note: intent.note,
+                                    occurredAt: Date.now(),
+                                };
+                                setDraft(voiceDraft);
+                                setAmountText(
+                                    String(voiceDraft.amountPaisa / 100),
+                                );
+                                setNoteText(voiceDraft.note ?? '');
+                                setSelectedAccountId(resolution.account.id);
+                                selectedAccountIdRef.current =
+                                    resolution.account.id;
+                            } else if (resolution.status === 'new') {
+                                setNewAccountName(resolution.personName);
+                                setDraft({
+                                    draftId: `${requestId}-${Date.now()}`,
+                                    existingAccountId: null,
+                                    personName: resolution.personName,
+                                    newAccountPhoneNumber: null,
+                                    amountPaisa,
+                                    type: intent.type,
+                                    note: intent.note,
+                                    occurredAt: Date.now(),
+                                });
+                                setAmountText(String(amountPaisa / 100));
+                                setNoteText(intent.note ?? '');
+                            }
+                        }
                     }
                 }
             } catch (cause) {
@@ -211,14 +283,6 @@ export function useVoiceTransactionViewModel() {
                     setError('ACCOUNTS_UNAVAILABLE');
                     return;
                 }
-                if (loadedAccounts.length === 0) {
-                    setError('NO_ACCOUNTS');
-                    return;
-                }
-            }
-            if (accountsRef.current.length === 0) {
-                setError('NO_ACCOUNTS');
-                return;
             }
 
             const requestId = ++requestIdRef.current;
@@ -229,6 +293,7 @@ export function useVoiceTransactionViewModel() {
             transcriptRef.current = '';
             setParseResult(null);
             setDraft(null);
+            setIsReviewingDraft(false);
             setAmountText('');
             setNoteText('');
             setSelectedAccountId(null);
@@ -254,7 +319,6 @@ export function useVoiceTransactionViewModel() {
                 },
             });
             hasSavedRef.current = false;
-            setHasSaved(false);
             try {
                 const finalResult = await startSpeechRecognition(
                     speechRecognitionRepository,
@@ -295,9 +359,13 @@ export function useVoiceTransactionViewModel() {
     );
 
     const stop = useCallback(() => {
-         console.log('[VOICE] Stop requested', {
-        isRecognizing: isRecognizingRef.current,
-    });
+        console.log('[VOICE] Stop requested', {
+            timestamp: Date.now(),
+            caller: 'useVoiceTransactionViewModel.stop',
+            reason: 'manual-button',
+            isRecognizing: isRecognizingRef.current,
+            requestId: requestIdRef.current,
+        });
         if (isRecognizingRef.current) {
             speechRecognitionRepository.stop();
         }
@@ -306,33 +374,38 @@ export function useVoiceTransactionViewModel() {
     const selectPerson = useCallback((account: Account) => {
         selectedAccountIdRef.current = account.id;
         setSelectedAccountId(account.id);
-        setDraft((currentDraft) =>
-            currentDraft
-                ? {
-                    ...currentDraft,
-                    accountId: account.id,
-                    personName: account.name,
-                }
-                : currentDraft,
-        );
-    }, []);
+        setAccountResolution({ status: 'exact', account });
+        if (
+            parseResult &&
+            'intent' in parseResult
+        ) {
+            const amountResult =
+                parseAmountToPaisa(parseResult.intent.amountRupees);
+            setDraft({
+                draftId: `${requestIdRef.current}-${Date.now()}`,
+                existingAccountId: account.id,
+                personName: account.name,
+                newAccountPhoneNumber: null,
+                amountPaisa: amountResult.success
+                    ? amountResult.amountPaisa
+                    : 0,
+                type: parseResult.intent.type,
+                note: parseResult.intent.note,
+                occurredAt: Date.now(),
+            });
+        }
+    }, [parseResult]);
 
     const prepareWithSelectedPerson = useCallback(() => {
         const accountId = selectedAccountIdRef.current;
-        const utterance = transcriptRef.current.trim();
-
-        if (!accountId || !utterance) {
-            return;
-        }
-
-        console.log('[VOICE] Reprocessing utterance:', utterance);
-
-        void processFinalUtterance(
-            utterance,
-            requestIdRef.current,
-            accountId,
+        if (!accountId) return;
+        setDraft((currentDraft) =>
+            currentDraft
+                ? { ...currentDraft, existingAccountId: accountId }
+                : currentDraft,
         );
-    }, [processFinalUtterance]);
+        setIsReviewingDraft(true);
+    }, []);
     const updateAmount = useCallback((value: string) => {
         setAmountText(value);
         const amountResult = parseAmountToPaisa(value);
@@ -363,6 +436,77 @@ export function useVoiceTransactionViewModel() {
         );
     }, []);
 
+    const updateNewAccountName = useCallback((name: string) => {
+        setNewAccountName(name);
+    }, []);
+
+    const updateNewAccountPhone = useCallback((phone: string) => {
+        setNewAccountPhone(phone);
+    }, []);
+
+    const chooseCreateNewAccount = useCallback(() => {
+        if (
+            !parseResult ||
+            !('intent' in parseResult)
+        ) return;
+        const intent = parseResult.intent;
+        const amountResult = parseAmountToPaisa(intent.amountRupees);
+        setAccountResolution({ status: 'new', personName: intent.personName });
+        setNewAccountName(intent.personName);
+        setDraft({
+            draftId: `${requestIdRef.current}-${Date.now()}`,
+            existingAccountId: null,
+            personName: intent.personName,
+            newAccountPhoneNumber: null,
+            amountPaisa: amountResult.success ? amountResult.amountPaisa : 0,
+            type: intent.type,
+            note: intent.note,
+            occurredAt: Date.now(),
+        });
+        setAmountText(
+            amountResult.success ? String(amountResult.amountPaisa / 100) : '',
+        );
+        setNoteText(intent.note ?? '');
+        setSelectedAccountId(null);
+        selectedAccountIdRef.current = null;
+    }, [parseResult]);
+
+    const continueWithNewAccount = useCallback(() => {
+        const name = newAccountName.trim();
+        if (!name) {
+            setError('INVALID_NAME');
+            return;
+        }
+
+        if (!draft || draft.existingAccountId) {
+            setError('VOICE_DRAFT_UNAVAILABLE');
+            return;
+        }
+
+        setDraft((currentDraft) =>
+            currentDraft
+                ? { ...currentDraft, personName: name }
+                : currentDraft,
+        );
+        setError(null);
+        setIsReviewingDraft(true);
+    }, [draft, newAccountName]);
+
+    const cancelDraft = useCallback(() => {
+        setDraft(null);
+        setIsReviewingDraft(false);
+        setAccountResolution(null);
+        setNewAccountName('');
+        setNewAccountPhone('');
+        setSelectedAccountId(null);
+        selectedAccountIdRef.current = null;
+        setParseResult(null);
+        setAmountText('');
+        setNoteText('');
+        setError(null);
+        hasSavedRef.current = false;
+    }, []);
+
     const confirmDraft = useCallback(async (): Promise<boolean> => {
         if (
             !draft ||
@@ -374,24 +518,37 @@ export function useVoiceTransactionViewModel() {
             return false;
         }
 
-        const amountResult = parseAmountToPaisa(amountText);
-        if (!amountResult.success) {
+        const normalizedAmountText = amountText.trim();
+        const amountRupees = Number(normalizedAmountText);
+        const amountMatchesDraft =
+            /^\d+(?:\.\d{1,2})?$/.test(normalizedAmountText) &&
+            Number.isFinite(amountRupees) &&
+            amountRupees > 0 &&
+            Number.isSafeInteger(draft.amountPaisa) &&
+            draft.amountPaisa > 0 &&
+            amountRupees === draft.amountPaisa / 100;
+        if (!amountMatchesDraft) {
             setError('INVALID_AMOUNT');
             return false;
         }
 
-        const account = accountsRef.current.find(
-            (item) => item.id === draft.accountId,
-        );
-        if (!account) {
-            setError('ACCOUNT_NOT_FOUND');
-            return false;
+        if (!draft.existingAccountId) {
+            const name = newAccountName.trim();
+            if (!name) {
+                setError('INVALID_NAME');
+                return false;
+            }
         }
 
-        const confirmedDraft: TransactionDraft = {
+        const confirmedDraft: VoiceTransactionDraft = {
             ...draft,
-            personName: account.name,
-            amountPaisa: amountResult.amountPaisa,
+            personName: draft.existingAccountId
+                ? draft.personName
+                : newAccountName.trim(),
+            newAccountPhoneNumber: draft.existingAccountId
+                ? null
+                : newAccountPhone.trim() || null,
+            amountPaisa: draft.amountPaisa,
             note: noteText.trim() || null,
         };
 
@@ -399,16 +556,13 @@ export function useVoiceTransactionViewModel() {
         setIsSaving(true);
         setError(null);
         try {
-            const result = await saveTransaction({
-                draft: confirmedDraft,
-                source: 'VOICE',
-            });
+            const result =
+                await confirmVoiceTransaction(confirmedDraft);
             if (!result.success) {
                 setError(result.error);
                 return false;
             }
             hasSavedRef.current = true;
-            setHasSaved(true);
 
 
             return true;
@@ -430,7 +584,9 @@ export function useVoiceTransactionViewModel() {
     isRecognizing,
     isParsing,
     noteText,
-    saveTransaction,
+    confirmVoiceTransaction,
+    newAccountName,
+    newAccountPhone,
 ]);
     return {
         transcript,
@@ -442,6 +598,10 @@ export function useVoiceTransactionViewModel() {
         isParsing,
         parseResult,
         draft,
+        isReviewingDraft,
+        accountResolution,
+        newAccountName,
+        newAccountPhone,
         amountText,
         noteText,
         selectedAccountId,
@@ -455,6 +615,11 @@ export function useVoiceTransactionViewModel() {
         updateAmount,
         updateType,
         updateNote,
+        updateNewAccountName,
+        updateNewAccountPhone,
+        chooseCreateNewAccount,
+        continueWithNewAccount,
+        cancelDraft,
         confirmDraft,
     };
 }

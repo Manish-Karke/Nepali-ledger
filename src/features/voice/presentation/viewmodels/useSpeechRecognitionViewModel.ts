@@ -23,6 +23,12 @@ export function useSpeechRecognitionViewModel() {
             requestIdRef.current += 1;
 
             if (isRecognizingRef.current) {
+                console.warn('[VOICE LIFECYCLE] Abort requested', {
+                    timestamp: Date.now(),
+                    caller: 'useSpeechRecognitionViewModel.cleanup',
+                    reason: 'viewmodel-unmounted',
+                    requestId: requestIdRef.current,
+                });
                 speechRecognitionRepository.abort();
             }
         };
@@ -86,6 +92,13 @@ export function useSpeechRecognitionViewModel() {
     }, [speechRecognitionRepository]);
 
     const stop = useCallback(() => {
+        console.log('[VOICE] Stop requested', {
+            timestamp: Date.now(),
+            caller: 'useSpeechRecognitionViewModel.stop',
+            reason: 'manual-button',
+            isRecognizing: isRecognizingRef.current,
+            requestId: requestIdRef.current,
+        });
         if (isRecognizingRef.current) {
             speechRecognitionRepository.stop();
         }

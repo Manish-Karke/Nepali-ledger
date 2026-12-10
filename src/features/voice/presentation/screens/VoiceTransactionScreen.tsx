@@ -12,26 +12,27 @@ import {
 import type { TransactionType } from '../../../ledger/domain/types/TransactionType';
 import { useLanguage } from '../../../../shared/localization/LanguageProvider';
 import { useVoiceTransactionViewModel } from '../viewmodels/useVoiceTransactionViewModel';
+import { AccountResolutionSection } from '../components/AccountResolutionSection';
 
 const TRANSACTION_TYPES: {
     value: TransactionType;
     labelKey:
-        | 'transactionLent'
-        | 'transactionBorrowed'
-        | 'transactionRepaymentReceived'
-        | 'transactionRepaymentMade';
+    | 'transactionLent'
+    | 'transactionBorrowed'
+    | 'transactionRepaymentReceived'
+    | 'transactionRepaymentMade';
 }[] = [
-    { value: 'LENT', labelKey: 'transactionLent' },
-    { value: 'BORROWED', labelKey: 'transactionBorrowed' },
-    {
-        value: 'REPAYMENT_RECEIVED',
-        labelKey: 'transactionRepaymentReceived',
-    },
-    {
-        value: 'REPAYMENT_MADE',
-        labelKey: 'transactionRepaymentMade',
-    },
-];
+        { value: 'LENT', labelKey: 'transactionLent' },
+        { value: 'BORROWED', labelKey: 'transactionBorrowed' },
+        {
+            value: 'REPAYMENT_RECEIVED',
+            labelKey: 'transactionRepaymentReceived',
+        },
+        {
+            value: 'REPAYMENT_MADE',
+            labelKey: 'transactionRepaymentMade',
+        },
+    ];
 
 export default function VoiceTransactionScreen() {
     const { language, t } = useLanguage();
@@ -45,6 +46,7 @@ export default function VoiceTransactionScreen() {
         isRecognizing,
         isParsing,
         parseResult,
+        isReviewingDraft,
         draft,
         amountText,
         noteText,
@@ -60,9 +62,24 @@ export default function VoiceTransactionScreen() {
         updateType,
         updateNote,
         confirmDraft,
+        accountResolution,
+        newAccountName,
+        newAccountPhone,
+        updateNewAccountName,
+        updateNewAccountPhone,
+        chooseCreateNewAccount,
+        continueWithNewAccount,
+        cancelDraft,
     } = useVoiceTransactionViewModel();
 
-    const isReviewing = parseResult?.status === 'ready_for_confirmation';
+    // const isReviewing =
+    //     parseResult?.status === 'ready_for_confirmation' || isReviewingDraft;
+    const isReviewing =
+        draft !== null &&
+        (
+            accountResolution?.status === 'exact' ||
+            isReviewingDraft
+        );
     const clarification =
         parseResult?.status === 'clarification' ? parseResult : null;
     const needsPersonSelection =
@@ -79,8 +96,8 @@ export default function VoiceTransactionScreen() {
             return clarification.reason === 'AMBIGUOUS_PERSON'
                 ? t('voicePersonAmbiguous')
                 : clarification.reason === 'PERSON_NOT_FOUND'
-                  ? t('voicePersonNotFound')
-                  : t('voiceUnrecognized');
+                    ? t('voicePersonNotFound')
+                    : t('voiceUnrecognized');
         }
         if (clarification.fields.includes('amount')) {
             return t('voiceClarifyAmount');
@@ -152,7 +169,7 @@ export default function VoiceTransactionScreen() {
                     (isAccountsLoading ||
                         accountsLoadError ||
                         draft !== null) &&
-                        styles.disabled,
+                    styles.disabled,
                 ]}
             >
                 <Text style={styles.buttonText}>
@@ -216,7 +233,7 @@ export default function VoiceTransactionScreen() {
                 </View>
             ) : null}
 
-            {clarification ? (
+            {clarification && !isReviewing ? (
                 <View style={styles.feedbackCard}>
                     <Text style={styles.status}>
                         {getClarificationMessage()}
@@ -238,7 +255,7 @@ export default function VoiceTransactionScreen() {
                                     style={[
                                         styles.accountOption,
                                         selectedAccountId === account.id &&
-                                            styles.selectedOption,
+                                        styles.selectedOption,
                                     ]}
                                 >
                                     <View style={styles.accountDetails}>
@@ -265,7 +282,7 @@ export default function VoiceTransactionScreen() {
                                 style={[
                                     styles.button,
                                     (!selectedAccountId || isParsing) &&
-                                        styles.disabled,
+                                    styles.disabled,
                                 ]}
                             >
                                 <Text style={styles.buttonText}>
@@ -277,42 +294,30 @@ export default function VoiceTransactionScreen() {
                 </View>
             ) : null}
 
+            {!isReviewing ? <AccountResolutionSection
+                resolution={accountResolution}
+                selectedAccountId={selectedAccountId}
+                newAccountName={newAccountName}
+                newAccountPhone={newAccountPhone}
+                onSelectAccount={selectPerson}
+                onCreateNewAccount={chooseCreateNewAccount}
+                onUpdateName={updateNewAccountName}
+                onUpdatePhone={updateNewAccountPhone}
+                onContinue={continueWithNewAccount}
+                onCancel={cancelDraft}
+            /> : null}
+
             {isReviewing && draft ? (
                 <View style={styles.reviewCard}>
                     <Text style={styles.reviewTitle}>
                         {t('voiceReviewTitle')}
                     </Text>
 
-                    <Text style={styles.label}>{t('selectPerson')}</Text>
-                    {accounts.map((account) => (
-                        <Pressable
-                            key={account.id}
-                            accessibilityRole="button"
-                            accessibilityState={{
-                                selected: draft.accountId === account.id,
-                            }}
-                            onPress={() => selectPerson(account)}
-                            style={[
-                                styles.accountOption,
-                                draft.accountId === account.id &&
-                                    styles.selectedOption,
-                            ]}
-                        >
-                            <View style={styles.accountDetails}>
-                                <Text style={styles.accountName}>
-                                    {account.name}
-                                </Text>
-                                {account.phoneNumber ? (
-                                    <Text style={styles.phoneNumber}>
-                                        {account.phoneNumber}
-                                    </Text>
-                                ) : null}
-                            </View>
-                            {draft.accountId === account.id ? (
-                                <Text style={styles.selectedMark}>✓</Text>
-                            ) : null}
-                        </Pressable>
-                    ))}
+                    <Text style={styles.label}>
+                        {draft.existingAccountId
+                            ? `Existing account: ${draft.personName}`
+                            : `New account: ${draft.personName}`}
+                    </Text>
 
                     <Text style={styles.label}>{t('transactionType')}</Text>
                     <View style={styles.typeGrid}>
@@ -327,7 +332,7 @@ export default function VoiceTransactionScreen() {
                                 style={[
                                     styles.typeOption,
                                     draft.type === item.value &&
-                                        styles.selectedOption,
+                                    styles.selectedOption,
                                 ]}
                             >
                                 <Text>{t(item.labelKey)}</Text>
@@ -353,6 +358,19 @@ export default function VoiceTransactionScreen() {
                         style={[styles.input, styles.noteInput]}
                         multiline
                     />
+
+                    <Text style={styles.label}>
+                        Date/time: {new Date(draft.occurredAt).toLocaleString()}
+                    </Text>
+
+                    <Pressable
+                        accessibilityRole="button"
+                        disabled={isSaving}
+                        onPress={cancelDraft}
+                        style={[styles.button, styles.cancelButton]}
+                    >
+                        <Text style={styles.buttonText}>Cancel</Text>
+                    </Pressable>
 
                     <Pressable
                         accessibilityRole="button"
@@ -416,6 +434,9 @@ const styles = StyleSheet.create({
     },
     stopButton: {
         backgroundColor: '#DC2626',
+    },
+    cancelButton: {
+        backgroundColor: '#64748B',
     },
     disabled: {
         opacity: 0.5,
@@ -534,14 +555,8 @@ const styles = StyleSheet.create({
     input: {
         backgroundColor: '#FFFFFF',
         borderColor: '#CBD5E1',
-        borderRadius: 10,
-        borderWidth: 1,
-        fontSize: 17,
-        minHeight: 52,
-        padding: 14,
     },
     noteInput: {
-        minHeight: 84,
-        textAlignVertical: 'top',
-    },
-});
+        minHeight: 80,
+    }
+})

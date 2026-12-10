@@ -1,8 +1,9 @@
-
 import type { AccountRepository } from '../../domain/repositories/AccountRepository';
 import type { LedgerEntryRepository } from '../../domain/repositories/LedgerEntryRepository';
 import type { LedgerEntry } from '../../domain/entities/LedgerEntry';
 import type { TransactionDraft } from '../drafts/TransactionDraft';
+import type { MoneyAccountRepository } from '../../../money/domain/repositories/MoneyAccountRepository';
+import { resolveTransactionMoneyAccountId } from '../../../money/application/resolveTransactionMoneyAccountId';
 
 type SaveTransactionInput = {
   draft: TransactionDraft;
@@ -12,6 +13,7 @@ type SaveTransactionInput = {
 type SaveTransactionDependencies = {
   accountRepository: AccountRepository;
   ledgerEntryRepository: LedgerEntryRepository;
+  moneyAccountRepository: MoneyAccountRepository;
   generateId: () => string;
   getCurrentTime: () => number;
 };
@@ -26,6 +28,7 @@ export type SaveTransactionResult =
       success: false;
       error:
         | 'ACCOUNT_NOT_FOUND'
+        | 'MONEY_ACCOUNT_NOT_FOUND'
         | 'INVALID_AMOUNT'
         | 'INVALID_DRAFT_ID'
         | 'INVALID_TRANSACTION_DATE';
@@ -37,7 +40,7 @@ export function createSaveTransactionUseCase(
   return async (
     input: SaveTransactionInput,
   ): Promise<SaveTransactionResult> => {
-    const { draft, source } = input;
+    const { draft } = input;
 
     if (!draft.draftId.trim()) {
       return { success: false, error: 'INVALID_DRAFT_ID' };
@@ -71,7 +74,7 @@ export function createSaveTransactionUseCase(
       };
     }
 
-    // Confirm that the account still exists.
+    // Confirm that the person account still exists.
     const account = await dependencies.accountRepository.findById(
       draft.accountId,
     );
@@ -80,10 +83,22 @@ export function createSaveTransactionUseCase(
       return { success: false, error: 'ACCOUNT_NOT_FOUND' };
     }
 
+    // Resolve the selected money account, or fall back to active default Cash.
+    const moneyAccountResolution = await resolveTransactionMoneyAccountId(
+      dependencies.moneyAccountRepository,
+      account.ledgerId,
+      draft.moneyAccountId,
+    );
+
+    if (!moneyAccountResolution.success) {
+      return { success: false, error: 'MONEY_ACCOUNT_NOT_FOUND' };
+    }
+
     const entry: LedgerEntry = {
       id: dependencies.generateId(),
       ledgerId: account.ledgerId,
       accountId: account.id,
+      moneyAccountId: moneyAccountResolution.moneyAccountId,
       type: draft.type,
       amountPaisa: draft.amountPaisa,
       note: draft.note?.trim() || null,
@@ -91,11 +106,10 @@ export function createSaveTransactionUseCase(
       createdAt: dependencies.getCurrentTime(),
       source: input.source,
 
-
-    // Normal transactions are not reversals.
-    reversalOfEntryId: null,
-    reversalReason: null,
-    replacementForEntryId: null,
+      // Normal transactions are not reversals.
+      reversalOfEntryId: null,
+      reversalReason: null,
+      replacementForEntryId: null,
     };
 
     await dependencies.ledgerEntryRepository.save(

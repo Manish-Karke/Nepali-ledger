@@ -43,6 +43,42 @@ describe('parseLedgerUtterance', () => {
         });
     });
 
+    it.each([
+        'रामलाई ५० हजार दिएको छु।',
+        'रामलाई पचास हजार दिएको छु।',
+        'रामलाई ५०००० दिएको छु।',
+    ])('resolves the person and prepares %s for confirmation', (utterance) => {
+        const parse = parseLedgerUtterance({
+            transactionParserRepository: new TransactionParserRepositoryImpl(),
+            generateId: () => 'draft-amount',
+            getCurrentTime: () => 456,
+        });
+
+        expect(
+            parse({
+                utterance,
+                accounts: [account],
+            }),
+        ).toEqual({
+            status: 'ready_for_confirmation',
+            intent: {
+                personName: 'राम',
+                type: 'LENT',
+                amountRupees: '50000',
+                note: null,
+            },
+            draft: {
+                draftId: 'draft-amount',
+                accountId: 'account-1',
+                personName: 'राम श्रेष्ठ',
+                amountPaisa: 5_000_000,
+                type: 'LENT',
+                note: null,
+                occurredAt: 456,
+            },
+        });
+    });
+
     it('does not guess between multiple accounts with the same person name', () => {
         const generateId = jest.fn(() => 'draft-1');
         const parse = parseLedgerUtterance({

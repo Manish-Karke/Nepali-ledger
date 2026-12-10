@@ -28,6 +28,16 @@ import { ExpoSpeechRecognitionDataSource } from '../features/voice/data/datasour
 import { SpeechRecognitionRepositoryImpl } from '../features/voice/data/repositories/SpeechRecognitionRepositoryImpl';
 import { TransactionParserRepositoryImpl } from '../features/voice/data/repositories/TransactionParserRepositoryImpl';
 import { parseLedgerUtterance as createParseLedgerUtteranceUseCase } from '../features/voice/application/usecases/parseLedgerUtterance';
+import { VoiceTransactionCommitRepositoryImpl } from '../features/voice/data/repositories/VoiceTransactionCommitRepositoryImpl';
+import { createConfirmVoiceTransactionUseCase } from '../features/voice/application/usecases/confirmVoiceTransaction';
+import { SqliteMoneyAccountRepository } from '../features/money/data/repositories/SqliteMoneyAccountRepository';
+import { createCreateMoneyAccountUseCase } from '../features/money/application/usecases/createMoneyAccount';
+import { createGetMoneyAccountsUseCase } from '../features/money/application/usecases/getMoneyAccounts';
+import { createGetDefaultMoneyAccountUseCase } from '../features/money/application/usecases/getDefaultMoneyAccount';
+import { createArchiveMoneyAccountUseCase } from '../features/money/application/usecases/archiveMoneyAccount';
+import { SqliteMoneyBalanceRepository } from '../features/money/data/repositories/SqliteMoneyBalanceRepository';
+import { createGetMoneyBalancesUseCase } from '../features/money/application/usecases/getMoneyBalances';
+import { createInitializeMoneyAccountsUseCase } from '../features/money/application/usecases/initializeMoneyAccounts';
 
 export async function createAppDependencies() {
     const database = await getDatabase();
@@ -35,6 +45,39 @@ export async function createAppDependencies() {
     const generateId = () => Crypto.randomUUID();
 
     const accountRepository = new SqliteAccountRepository(database);
+    const moneyAccountRepository =
+        new SqliteMoneyAccountRepository(database, () => Date.now());
+    const moneyBalanceRepository =
+        new SqliteMoneyBalanceRepository(database);
+    const createMoneyAccount = createCreateMoneyAccountUseCase({
+        moneyAccountRepository,
+        ledgerId,
+        generateId,
+        getCurrentTime: () => Date.now(),
+    });
+    const getMoneyAccounts = createGetMoneyAccountsUseCase({
+        moneyAccountRepository,
+        ledgerId,
+    });
+    const getDefaultMoneyAccount =
+        createGetDefaultMoneyAccountUseCase({
+            moneyAccountRepository,
+            ledgerId,
+        });
+    const archiveMoneyAccount = createArchiveMoneyAccountUseCase({
+        moneyAccountRepository,
+    });
+    const getMoneyBalances = createGetMoneyBalancesUseCase({
+        moneyAccountRepository,
+        moneyBalanceRepository,
+        ledgerId,
+    });
+    const initializeMoneyAccounts = createInitializeMoneyAccountsUseCase({
+        moneyAccountRepository,
+        generateId,
+        getCurrentTime: () => Date.now(),
+        ledgerId,
+    });
     const updateAccount = createUpdateAccountUseCase({
         accountRepository,
     });
@@ -57,6 +100,7 @@ export async function createAppDependencies() {
     const saveTransaction = createSaveTransactionUseCase({
         accountRepository,
         ledgerEntryRepository,
+        moneyAccountRepository,
         generateId: () => Crypto.randomUUID(),
         getCurrentTime: () => Date.now(),
     });
@@ -84,6 +128,16 @@ export async function createAppDependencies() {
             generateId,
             getCurrentTime: () => Date.now(),
         });
+    const voiceTransactionCommitRepository =
+        new VoiceTransactionCommitRepositoryImpl({
+            database,
+            generateId,
+            getCurrentTime: () => Date.now(),
+        });
+    const confirmVoiceTransaction =
+        createConfirmVoiceTransactionUseCase(
+            voiceTransactionCommitRepository,
+        );
     const getPersonDetails = createGetPersonDetailsUseCase({
         accountRepository,
         ledgerEntryRepository,
@@ -126,6 +180,13 @@ export async function createAppDependencies() {
     return {
         ledgerId,
         accountRepository,
+        moneyAccountRepository,
+        createMoneyAccount,
+        initializeMoneyAccounts,
+        getMoneyAccounts,
+        getDefaultMoneyAccount,
+        archiveMoneyAccount,
+        getMoneyBalances,
         ledgerEntryRepository,
         saveTransaction,
         createAccount,
@@ -136,6 +197,8 @@ export async function createAppDependencies() {
         correctTransaction,
         speechRecognitionRepository,
         parseLedgerUtterance: parseVoiceLedgerUtterance,
+        voiceTransactionCommitRepository,
+        confirmVoiceTransaction,
         generateId,
         googleAuthDataSource,
         googleAuthRepository,

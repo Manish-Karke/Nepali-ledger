@@ -1,4 +1,3 @@
-import { parseAmountToPaisa } from '../../../ledger/domain/utils/parseAmountToPaisa';
 import type { TransactionType } from '../../../ledger/domain/types/TransactionType';
 
 import type { ParsedTransactionIntent } from '../../domain/entities/ParsedTransactionIntent';
@@ -173,10 +172,9 @@ const NUMBER_WORDS: Record<string, number> = {
     लाख: 100_000,
     lakh: 100_000,
     lakhs: 100_000,
-    र: 0,
-    and: 0,
 };
 
+const NUMBER_CONNECTORS = new Set(['and']);
 const CURRENCY_WORDS = new Set([
     'रुपैयाँ',
     'रुपया',
@@ -211,6 +209,9 @@ const NEPALI_NAME_STOP_WORDS = new Set([
     'मेरो',
 ]);
 
+const NUMERIC_TOKEN_PATTERN = /^-?\d+(?:\.\d+)?$/;
+const MAX_SAFE_RUPEES = Number.MAX_SAFE_INTEGER / 100;
+
 function normalizeText(value: string): string {
     return value
         .normalize('NFKC')
@@ -221,7 +222,7 @@ function normalizeText(value: string): string {
 
 function tokenize(value: string): Token[] {
     return Array.from(
-        normalizeText(value).matchAll(/[a-z]+(?:['-][a-z]+)*|\d+(?:\.\d+)?|[\u0900-\u097f]+/giu),
+        normalizeText(value).matchAll(/-?\d+(?:\.\d+)?|[a-z]+(?:['-][a-z]+)*|[\u0900-\u097f]+/giu),
         (match) => ({
             value: match[0].toLocaleLowerCase(),
             raw: match[0],
@@ -232,8 +233,9 @@ function tokenize(value: string): Token[] {
 function isNumberToken(token: Token | undefined): boolean {
     return (
         token !== undefined &&
-        (/^\d+(?:\.\d+)?$/.test(token.value) ||
-            Object.prototype.hasOwnProperty.call(NUMBER_WORDS, token.value))
+        (NUMERIC_TOKEN_PATTERN.test(token.value) ||
+            (Object.prototype.hasOwnProperty.call(NUMBER_WORDS, token.value) &&
+                !NUMBER_CONNECTORS.has(token.value)))
     );
 }
 
@@ -242,24 +244,44 @@ function parseNumberTokens(tokens: Token[]): number | null {
         return null;
     }
 
-    if (tokens.length === 1 && /^\d+(?:\.\d+)?$/.test(tokens[0].value)) {
+    if (tokens.length === 1 && NUMERIC_TOKEN_PATTERN.test(tokens[0].value)) {
         const value = Number(tokens[0].value);
         return Number.isFinite(value) ? value : null;
     }
 
     let total = 0;
     let current = 0;
+    let appendMode: 'hundred' | 'tens' | null = null;
+    let lastMultiplier = Infinity;
 
-    for (const token of tokens) {
-        if (token.value === 'and' || token.value === 'र') {
+    for (let index = 0; index < tokens.length; index += 1) {
+        const token = tokens[index];
+
+        if (NUMBER_CONNECTORS.has(token.value)) {
+            if (
+                index === 0 ||
+                index === tokens.length - 1 ||
+                !isNumberToken(tokens[index - 1]) ||
+                !isNumberToken(tokens[index + 1])
+            ) {
+                return null;
+            }
             continue;
         }
 
-        if (/^\d+(?:\.\d+)?$/.test(token.value)) {
-            if (tokens.length !== 1) {
+        if (NUMERIC_TOKEN_PATTERN.test(token.value)) {
+            const nextValue = NUMBER_WORDS[tokens[index + 1]?.value ?? ''];
+            if (
+                !/^\d+$/.test(token.value) ||
+                current !== 0 ||
+                (total > 0 && (nextValue === undefined || nextValue < 1_000)) ||
+                !Number.isSafeInteger(Number(token.value))
+            ) {
                 return null;
             }
-            return Number(token.value);
+            current = Number(token.value);
+            appendMode = null;
+            continue;
         }
 
         const value = NUMBER_WORDS[token.value];
@@ -267,32 +289,68 @@ function parseNumberTokens(tokens: Token[]): number | null {
             return null;
         }
 
-        if (value === 0 && (token.value === 'and' || token.value === 'र')) {
-            continue;
+        if (value >= 1_000) {
+            if (current <= 0 || value >= lastMultiplier) {
+                return null;
+            }
+            total += current * value;
+            if (!Number.isSafeInteger(total)) {
+                return null;
+            }
+            current = 0;
+            appendMode = null;
+            lastMultiplier = value;
+        } else if (value === 100) {
+            if (current <= 0 || current >= 100) {
+                return null;
+            }
+            current *= value;
+            appendMode = 'hundred';
+        } else if (value === 0) {
+            if (current !== 0 || total !== 0) {
+                return null;
+            }
+            appendMode = null;
+        } else if (value >= 20) {
+            if (current === 0) {
+                current = value;
+                appendMode = 'tens';
+            } else if (appendMode === 'hundred') {
+                current += value;
+                appendMode = 'tens';
+            } else {
+                return null;
+            }
+        } else {
+            if (current === 0) {
+                current = value;
+                appendMode = null;
+            } else if (appendMode === 'hundred') {
+                current += value;
+                appendMode = null;
+            } else if (appendMode === 'tens') {
+                current += value;
+                appendMode = null;
+            } else {
+                return null;
+            }
         }
 
-        if (value >= 1_000) {
-            total += (current || 1) * value;
-            current = 0;
-        } else if (value === 100) {
-            current = (current || 1) * value;
-        } else if (value >= 20) {
-            current += value;
-        } else {
-            current += value;
+        if (!Number.isSafeInteger(current)) {
+            return null;
         }
     }
 
     const result = total + current;
-    return Number.isFinite(result) ? result : null;
+    return Number.isSafeInteger(result) ? result : null;
 }
 
 function getNumberGroups(tokens: Token[]): {
     start: number;
     end: number;
-    amount: number;
+    amount: number | null;
 }[] {
-    const groups: { start: number; end: number; amount: number }[] = [];
+    const groups: { start: number; end: number; amount: number | null }[] = [];
     let index = 0;
 
     while (index < tokens.length) {
@@ -313,7 +371,7 @@ function getNumberGroups(tokens: Token[]): {
             }
 
             if (
-                (tokens[index].value === 'and' || tokens[index].value === 'र') &&
+                NUMBER_CONNECTORS.has(tokens[index].value) &&
                 isNumberToken(tokens[index + 1])
             ) {
                 group.push(tokens[index], tokens[index + 1]);
@@ -335,27 +393,76 @@ function getNumberGroups(tokens: Token[]): {
 
 function parseAmount(tokens: Token[]): number | null {
     const groups = getNumberGroups(tokens);
+    if (
+        tokens.some(({ value }) =>
+            ['minus', 'negative', 'ऋण', 'ऋणात्मक'].includes(value),
+        )
+    ) {
+        return null;
+    }
+
     const currencyIndexes = tokens
         .map((token, index) => (CURRENCY_WORDS.has(token.value) ? index : -1))
         .filter((index) => index >= 0);
 
-    const adjacentAmounts = currencyIndexes.flatMap((currencyIndex) =>
-        groups
-            .filter(
-                (group) =>
-                    group.end === currencyIndex - 1 ||
-                    group.start === currencyIndex + 1,
-            )
-            .map((group) => group.amount),
-    );
+    if (
+        tokens.some(
+            (token, index) =>
+                NUMBER_CONNECTORS.has(token.value) &&
+                (!isNumberToken(tokens[index - 1]) ||
+                    !isNumberToken(tokens[index + 1])),
+        )
+    ) {
+        return null;
+    }
 
-    const candidates =
-        adjacentAmounts.length > 0
-            ? adjacentAmounts
-            : groups.map((group) => group.amount);
-    const uniqueCandidates = [...new Set(candidates)];
+    const currencyAdjacentGroups = new Set<number>();
+    currencyIndexes.forEach((currencyIndex) => {
+        groups.forEach((group, groupIndex) => {
+            if (
+                group.end === currencyIndex - 1 ||
+                group.start === currencyIndex + 1
+            ) {
+                currencyAdjacentGroups.add(groupIndex);
+            }
+        });
+    });
 
-    return uniqueCandidates.length === 1 ? uniqueCandidates[0] : null;
+    if (currencyIndexes.length > 0 && currencyAdjacentGroups.size === 0) {
+        return null;
+    }
+
+    const candidateIndexes =
+        currencyAdjacentGroups.size > 0
+            ? [...currencyAdjacentGroups]
+            : groups.map((_, index) => index);
+    if (candidateIndexes.length !== 1) {
+        return null;
+    }
+
+    const candidateIndex = candidateIndexes[0];
+    const group = groups[candidateIndex];
+    if (
+        group.amount === null ||
+        groups.some((candidate, index) => index !== candidateIndex && candidate.amount === null)
+    ) {
+        return null;
+    }
+
+    const numericTokens = tokens.slice(group.start, group.end + 1);
+    if (
+        numericTokens.some((token) => {
+            const decimalPart = token.value.match(/\.(\d+)$/)?.[1];
+            return decimalPart !== undefined && decimalPart.length > 2;
+        }) ||
+        !Number.isFinite(group.amount) ||
+        group.amount <= 0 ||
+        group.amount > MAX_SAFE_RUPEES
+    ) {
+        return null;
+    }
+
+    return group.amount;
 }
 
 function getNepaliPerson(
@@ -470,7 +577,7 @@ function classifyTransaction(
     tokens: Token[],
 ): { type: TransactionType } | { directionUnclear: true } | null {
     const hasFirstPersonSubject = /(?:मैले|हामीले)/.test(normalizedText);
-    const hasFirstPersonObject = /(?:मलाई|हामीलाई)/.test(normalizedText);
+    const hasFirstPersonObject = /(?:मलाई|हामीलाई|मेरो)/.test(normalizedText);
     const hasOtherPersonObject = /(?:लाई|लाइ)/.test(normalizedText);
     const hasOtherPersonSubject = tokens.some(
         ({ value }) =>
@@ -507,7 +614,7 @@ function classifyTransaction(
     }
 
     const hasGiveVerb =
-        /दिएँ|दिए|दियौँ|दियो|दिएका|दिएको|दिएकी|दिन्छु|दिन्छौँ/.test(
+        /दिएँ|दिए|दियौँ|दियो|दिई|दिइन्|दिएका|दिएको|दिएकी|दिन्छु|दिन्छौँ/.test(
             normalizedText,
         ) || /\b(?:lend|lends|lent|loaned|give|gave|given)\b/i.test(normalizedText);
 
@@ -592,16 +699,12 @@ export class TransactionParserRepositoryImpl
 
         const personName = extractPerson(tokens, classification.type);
         const amountRupees = parseAmount(tokens);
-        const amountResult =
-            amountRupees === null
-                ? null
-                : parseAmountToPaisa(String(amountRupees));
         const fields: TransactionParseClarification[] = [];
 
         if (!personName) {
             fields.push('person');
         }
-        if (!amountResult?.success) {
+        if (amountRupees === null) {
             fields.push('amount');
         }
 
@@ -609,7 +712,7 @@ export class TransactionParserRepositoryImpl
             return { status: 'clarification', fields };
         }
 
-        if (!personName || !amountResult?.success || amountRupees === null) {
+        if (!personName || amountRupees === null) {
             return { status: 'clarification', fields };
         }
 

@@ -41,4 +41,21 @@ describe('createVoiceRecognitionResultHandler', () => {
             finalResult.transcript,
         );
     });
+
+    it('does not parse an empty final transcript', () => {
+        const parseLedgerUtterance = jest.fn();
+        const handleResult = createVoiceRecognitionResultHandler({
+            onTranscript: jest.fn(),
+            onFinalResult: (result) =>
+                parseLedgerUtterance(result.transcript),
+        });
+
+        handleResult({
+            transcript: '',
+            confidence: null,
+            isFinal: true,
+        });
+
+        expect(parseLedgerUtterance).not.toHaveBeenCalled();
+    });
 });

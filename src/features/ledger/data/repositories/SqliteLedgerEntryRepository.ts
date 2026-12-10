@@ -11,6 +11,7 @@ type LedgerEntryRow = {
     id: string;
     ledger_id: string;
     account_id: string;
+    money_account_id: string | null;
     type: LedgerEntry['type'];
     amount_paisa: number;
     note: string | null;
@@ -33,6 +34,9 @@ function mapRow(row: LedgerEntryRow): LedgerEntry {
         id: row.id,
         ledgerId: row.ledger_id,
         accountId: row.account_id,
+        ...(row.money_account_id !== null
+            ? { moneyAccountId: row.money_account_id }
+            : {}),
         type: row.type,
         amountPaisa: row.amount_paisa,
         note: row.note,
@@ -52,6 +56,8 @@ function hasSameTransaction(
     return (
         existing.ledgerId === incoming.ledgerId &&
         existing.accountId === incoming.accountId &&
+        (existing.moneyAccountId ?? null) ===
+            (incoming.moneyAccountId ?? null) &&
         existing.type === incoming.type &&
         existing.amountPaisa === incoming.amountPaisa &&
         existing.note === incoming.note &&
@@ -68,6 +74,7 @@ const LEDGER_ENTRY_SELECT = `
         id,
         ledger_id,
         account_id,
+        money_account_id,
         type,
         amount_paisa,
         note,
@@ -131,6 +138,7 @@ export class SqliteLedgerEntryRepository
             draft_id,
             ledger_id,
             account_id,
+            money_account_id,
             type,
             amount_paisa,
             note,
@@ -143,12 +151,13 @@ export class SqliteLedgerEntryRepository
             reversal_reason,
             replacement_for_entry_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
                 entry.id,
                 draftId,
                 entry.ledgerId,
                 entry.accountId,
+                entry.moneyAccountId ?? null,
                 entry.type,
                 entry.amountPaisa,
                 entry.note,
@@ -456,6 +465,8 @@ export class SqliteLedgerEntryRepository
                         reversal.reversalReason === reason &&
                         reversal.ledgerId === original.ledgerId &&
                         reversal.accountId === original.accountId &&
+                        (reversal.moneyAccountId ?? null) ===
+                            (original.moneyAccountId ?? null) &&
                         reversal.type === original.type &&
                         reversal.amountPaisa === original.amountPaisa &&
                         reversal.replacementForEntryId === null;
@@ -495,6 +506,8 @@ export class SqliteLedgerEntryRepository
                             replacement.reversalReason === null &&
                             replacement.ledgerId === original.ledgerId &&
                             replacement.accountId === original.accountId &&
+                            (replacement.moneyAccountId ?? null) ===
+                                (original.moneyAccountId ?? null) &&
                             replacement.type === requested.type &&
                             replacement.amountPaisa === requested.amountPaisa &&
                             replacement.note === requested.note &&
@@ -579,6 +592,9 @@ export class SqliteLedgerEntryRepository
                     id: generateId(),
                     ledgerId: original.ledgerId,
                     accountId: original.accountId,
+                    ...(original.moneyAccountId !== undefined
+                        ? { moneyAccountId: original.moneyAccountId }
+                        : {}),
                     type: original.type,
                     amountPaisa: original.amountPaisa,
                     note: null,
@@ -597,6 +613,9 @@ export class SqliteLedgerEntryRepository
                             id: generateId(),
                             ledgerId: original.ledgerId,
                             accountId: original.accountId,
+                            ...(original.moneyAccountId !== undefined
+                                ? { moneyAccountId: original.moneyAccountId }
+                                : {}),
                             type: input.replacement.type,
                             amountPaisa: input.replacement.amountPaisa,
                             note: input.replacement.note,
@@ -621,6 +640,7 @@ export class SqliteLedgerEntryRepository
                             draft_id,
                             ledger_id,
                             account_id,
+                            money_account_id,
                             type,
                             amount_paisa,
                             note,
@@ -633,12 +653,13 @@ export class SqliteLedgerEntryRepository
                             reversal_reason,
                             replacement_for_entry_id
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     `,
                         entry.id,
                         entryDraftId,
                         entry.ledgerId,
                         entry.accountId,
+                        entry.moneyAccountId ?? null,
                         entry.type,
                         entry.amountPaisa,
                         entry.note,

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import {
     ActivityIndicator,
     Pressable,
+    RefreshControl,
     ScrollView,
     StyleSheet,
     Text,
@@ -14,6 +15,7 @@ import { useLanguage } from '../../../../shared/localization/LanguageProvider';
 import { RecentTransactionItem } from '../components/RecentTransactionItem';
 import { SummaryCard } from '../components/SummaryCard';
 import { DashboardEmptyState } from '../components/DashboardEmptyState';
+import { MoneyBalanceSection } from '../components/MoneyBalanceSection';
 import { useDashboardViewModel } from '../viewmodels/useDashboardViewModel';
 import { ConnectGoogleButton } from '@/features/google/presentation/components/ConnectGoogleButton';
 
@@ -23,9 +25,17 @@ export default function DashboardScreen() {
     const {
         summary,
         recentTransactions,
+        combinedMoneyBalancePaisa,
+        activeMoneyAccounts,
+        archivedAccountsIncluded,
+        unallocatedHistoricalBalancePaisa,
+        hasConfirmedMoneyAccounts,
+        hasUnconfirmedMoneyAccounts,
         isLoading,
+        isRefreshing,
         error,
         reload,
+        refresh,
     } = useDashboardViewModel();
 
     const transactionLabels = {
@@ -36,7 +46,15 @@ export default function DashboardScreen() {
     };
 
     return (
-        <ScrollView contentContainerStyle={styles.container}>
+        <ScrollView
+            contentContainerStyle={styles.container}
+            refreshControl={
+                <RefreshControl
+                    refreshing={isRefreshing}
+                    onRefresh={() => void refresh()}
+                />
+            }
+        >
             <View style={styles.header}>
                 <Text style={styles.title}>{t('appName')}</Text>
 
@@ -72,12 +90,65 @@ export default function DashboardScreen() {
                 style={styles.voiceTransactionButton}
             >
                 <Text style={styles.voiceTestButtonText}>
-                        🎙 {t('voiceTransaction')}
+                    🎙 {t('voiceTransaction')}
+                </Text>
+            </Pressable>
+
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('manualTransaction')}
+                onPress={() => router.push('/add-transaction')}
+                style={styles.addButton}
+            >
+                <Text style={styles.addButtonText}>
+                    + {t('manualTransaction')}
                 </Text>
             </Pressable>
 
             <ConnectGoogleButton />
             <Text style={styles.heading}>{t('dashboard')}</Text>
+
+            {error ? (
+                <View style={styles.errorContainer}>
+                    <Text style={styles.errorText}>
+                        {t('dashboardLoadError')}
+                    </Text>
+                    <Pressable onPress={() => void reload()}>
+                        <Text style={styles.retryText}>{t('retry')}</Text>
+                    </Pressable>
+                </View>
+            ) : null}
+
+            <MoneyBalanceSection
+                combinedBalancePaisa={combinedMoneyBalancePaisa}
+                activeMoneyAccounts={activeMoneyAccounts}
+                archivedAccountsIncluded={archivedAccountsIncluded}
+                unallocatedHistoricalBalancePaisa={
+                    unallocatedHistoricalBalancePaisa
+                }
+                hasConfirmedAccounts={hasConfirmedMoneyAccounts}
+                hasUnconfirmedAccounts={hasUnconfirmedMoneyAccounts}
+                onPressSetup={() => router.push('/money-setup')}
+                isLoading={isLoading}
+                hasError={error !== null}
+                language={language}
+                labels={{
+                    title: t('moneyBalancesTitle'),
+                    combined: t('combinedMoneyBalance'),
+                    accounts: t('moneyAccounts'),
+                    cash: t('cashAccountType'),
+                    bank: t('bankAccountType'),
+                    setOpeningBalance: t('setOpeningBalance'),
+                    addBankAccount: t('addBankAccount'),
+                    archivedIncluded: t('archivedAccountsIncluded'),
+                    unallocated: t('unallocatedHistoricalBalance'),
+                    loading: t('moneyBalanceLoading'),
+                    unavailable: t('moneyBalanceUnavailable'),
+                    noAccounts: t('noMoneyAccounts'),
+                }}
+            />
+
+            <Text style={styles.heading}>{t('peopleTitle')}</Text>
 
             <SummaryCard
                 kind="amount"
@@ -120,20 +191,8 @@ export default function DashboardScreen() {
                 </Pressable>
             </View>
 
-            {isLoading ? (
+            {isLoading && recentTransactions.length === 0 ? (
                 <ActivityIndicator size="large" />
-            ) : error ? (
-                <View style={styles.errorContainer}>
-                    <Text style={styles.errorText}>
-                        {t('dashboardLoadError')}
-                    </Text>
-
-                    <Pressable onPress={() => void reload()}>
-                        <Text style={styles.retryText}>
-                            {t('retry')}
-                        </Text>
-                    </Pressable>
-                </View>
             ) : recentTransactions.length === 0 ? (
                 <DashboardEmptyState
                     title={t('noTransactions')}
@@ -150,14 +209,6 @@ export default function DashboardScreen() {
                 ))
             )}
 
-            <Pressable
-                style={styles.addButton}
-                onPress={() => router.push('/add-transaction')}
-            >
-                <Text style={styles.addButtonText}>
-                    + {t('addTransaction')}
-                </Text>
-            </Pressable>
         </ScrollView>
     );
 }

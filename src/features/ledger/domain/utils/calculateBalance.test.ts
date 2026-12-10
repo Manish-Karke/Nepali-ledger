@@ -22,6 +22,27 @@ describe('calculateBalance', () => {
         expect(calculateBalance([])).toBe(0);
     });
 
+    it('rejects amounts that cannot be represented as integer paisa', () => {
+        expect(() =>
+            calculateBalance([
+                { ...BASE_ENTRY, amountPaisa: Number.MAX_SAFE_INTEGER + 1 },
+            ]),
+        ).toThrow('INVALID_LEDGER_ENTRY_AMOUNT');
+    });
+
+    it('rejects unsafe intermediate balance totals', () => {
+        expect(() =>
+            calculateBalance([
+                { ...BASE_ENTRY, amountPaisa: Number.MAX_SAFE_INTEGER },
+                {
+                    ...BASE_ENTRY,
+                    id: '2',
+                    amountPaisa: Number.MAX_SAFE_INTEGER,
+                },
+            ]),
+        ).toThrow('LEDGER_BALANCE_EXCEEDS_SAFE_INTEGER');
+    });
+
     it('calculates LENT correctly', () => {
         expect(
             calculateBalance([

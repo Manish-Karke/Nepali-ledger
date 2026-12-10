@@ -14,7 +14,11 @@ export function createVoiceRecognitionResultHandler({
     return (result: SpeechRecognitionResult): void => {
         onTranscript(result.transcript);
 
-        if (!result.isFinal || hasProcessedFinalResult) {
+        if (
+            !result.isFinal ||
+            !result.transcript.trim() ||
+            hasProcessedFinalResult
+        ) {
             return;
         }
 

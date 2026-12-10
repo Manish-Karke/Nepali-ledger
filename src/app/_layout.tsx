@@ -30,6 +30,7 @@ function AppNavigator() {
                 redirectTo="/login"
             >
                 <Stack.Screen name="index" />
+                <Stack.Screen name="money-setup" />
                 <Stack.Screen name="add-person" />
                 <Stack.Screen name="add-transaction" />
                 <Stack.Screen name="confirm-transaction" />
