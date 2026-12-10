@@ -19,6 +19,35 @@ export const translations = {
         transactionBorrowed: 'लिएको',
         transactionRepaymentReceived: 'फिर्ता पाएको',
         transactionRepaymentMade: 'फिर्ता दिएको',
+        voiceTransaction: 'आवाजबाट कारोबार',
+        voiceTransactionDescription:
+            'कारोबारको विवरण बोल्नुहोस्। समीक्षा नगरी कारोबार सुरक्षित हुँदैन।',
+        startVoiceTransaction: 'बोल्न थाल्नुहोस्',
+        stopVoiceTransaction: 'सुन्न रोक्नुहोस्',
+        recognizedTranscript: 'पहिचान गरिएको बोली',
+        transcriptPlaceholder: 'तपाईंको बोली यहाँ देखिनेछ',
+        listening: 'सुन्दैछ...',
+        parsingVoiceTransaction: 'कारोबार बुझ्दैछ...',
+        voiceAccountsLoadFailed: 'व्यक्तिहरू लोड गर्न सकिएन।',
+        voicePersonNotFound:
+            'यो नामको व्यक्ति भेटिएन। तलबाट विद्यमान व्यक्ति छान्नुहोस्।',
+        voicePersonAmbiguous:
+            'यो नामसँग मिल्ने धेरै व्यक्ति छन्। सही व्यक्ति छान्नुहोस्।',
+        voiceSelectPerson: 'विद्यमान व्यक्ति छान्नुहोस्',
+        voiceUseSelectedPerson: 'छानेको व्यक्ति प्रयोग गर्नुहोस्',
+        voiceClarifyAmount: 'रकम स्पष्ट भएन। कृपया रकमसहित फेरि बोल्नुहोस्।',
+        voiceClarifyDirection:
+            'कारोबारको दिशा स्पष्ट भएन। कसले कसलाई रकम दियो वा फिर्ता गर्‍यो भनेर भन्नुहोस्।',
+        voiceUnrecognized:
+            'कारोबार बुझिएन। व्यक्ति, रकम र कारोबारको विवरण स्पष्ट भन्नुहोस्।',
+        voiceReviewTitle: 'कारोबार जाँच्नुहोस्',
+        voiceNoAccounts: 'पहिले व्यक्तिको विवरण थप्नुहोस्।',
+        voiceConfirmAndSave: 'पुष्टि गरी सुरक्षित गर्नुहोस्',
+        voiceSaving: 'कारोबार सुरक्षित गर्दैछ...',
+        voiceSaveFailed: 'कारोबार सुरक्षित गर्न सकिएन।',
+        voiceTransactionSaved: 'कारोबार सुरक्षित भयो।',
+        voiceInvalidAmount: 'कृपया सही रकम लेख्नुहोस्।',
+        voiceAccountLoadRetry: 'फेरि प्रयास गर्नुहोस्',
 
         // Dashboard
         netOutstanding: 'खुद बाँकी रकम',
@@ -87,6 +116,35 @@ export const translations = {
         transactionBorrowed: 'Borrowed',
         transactionRepaymentReceived: 'Repayment received',
         transactionRepaymentMade: 'Repayment made',
+        voiceTransaction: 'Voice transaction',
+        voiceTransactionDescription:
+            'Speak the transaction details. Nothing is saved until you review and confirm.',
+        startVoiceTransaction: 'Start speaking',
+        stopVoiceTransaction: 'Stop listening',
+        recognizedTranscript: 'Recognized speech',
+        transcriptPlaceholder: 'Your speech will appear here',
+        listening: 'Listening...',
+        parsingVoiceTransaction: 'Understanding the transaction...',
+        voiceAccountsLoadFailed: 'Could not load people.',
+        voicePersonNotFound:
+            'No person matched that name. Select an existing person below.',
+        voicePersonAmbiguous:
+            'Several people match that name. Select the right person.',
+        voiceSelectPerson: 'Select an existing person',
+        voiceUseSelectedPerson: 'Use selected person',
+        voiceClarifyAmount: 'The amount was unclear. Please speak again with the amount.',
+        voiceClarifyDirection:
+            'The transaction direction was unclear. Say who gave or repaid money to whom.',
+        voiceUnrecognized:
+            'Could not understand the transaction. Clearly say the person, amount, and transaction.',
+        voiceReviewTitle: 'Review transaction',
+        voiceNoAccounts: 'Add a person before preparing a transaction.',
+        voiceConfirmAndSave: 'Confirm and save',
+        voiceSaving: 'Saving transaction...',
+        voiceSaveFailed: 'Could not save the transaction.',
+        voiceTransactionSaved: 'Transaction saved.',
+        voiceInvalidAmount: 'Enter a valid amount.',
+        voiceAccountLoadRetry: 'Retry',
 
         // Dashboard
         netOutstanding: 'Net outstanding',

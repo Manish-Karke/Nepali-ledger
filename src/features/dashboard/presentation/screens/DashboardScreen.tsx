@@ -67,20 +67,15 @@ export default function DashboardScreen() {
 
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={
-                    language === 'ne' ? 'आवाज परीक्षण खोल्नुहोस्' : 'Open voice test'
-                }
-                onPress={() => router.push('/voice-test')}
-                style={styles.voiceTestButton}
+                accessibilityLabel={t('voiceTransaction')}
+                onPress={() => router.push('/voice-transaction')}
+                style={styles.voiceTransactionButton}
             >
                 <Text style={styles.voiceTestButtonText}>
-                    {language === 'ne'
-                        ? '🎙 आवाजबाट कारोबार परीक्षण'
-                        : '🎙 Test Voice Input'}
+                        🎙 {t('voiceTransaction')}
                 </Text>
             </Pressable>
 
-            <ConnectGoogleButton />
             <ConnectGoogleButton />
             <Text style={styles.heading}>{t('dashboard')}</Text>
 
@@ -187,6 +182,13 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 16,
         fontWeight: '700',
+    },
+    voiceTransactionButton: {
+        backgroundColor: '#2563EB',
+        padding: 16,
+        borderRadius: 12,
+        marginBottom: 12,
+        alignItems: 'center',
     },
     header: {
         flexDirection: 'row',

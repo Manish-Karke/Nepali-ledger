@@ -24,6 +24,11 @@ import { createSignInWithGoogleUseCase } from '@/features/auth/application/useca
 import { createSignOutUseCase } from '@/features/auth/application/usecases/signOut';
 import { createGetCurrentUserUseCase } from '@/features/auth/application/usecases/getCurrentUser';
 import { createObserveAuthStateUseCase } from '@/features/auth/application/usecases/observeAuthState';
+import { ExpoSpeechRecognitionDataSource } from '../features/voice/data/datasources/ExpoSpeechRecognitionDataSource';
+import { SpeechRecognitionRepositoryImpl } from '../features/voice/data/repositories/SpeechRecognitionRepositoryImpl';
+import { TransactionParserRepositoryImpl } from '../features/voice/data/repositories/TransactionParserRepositoryImpl';
+import { parseLedgerUtterance as createParseLedgerUtteranceUseCase } from '../features/voice/application/usecases/parseLedgerUtterance';
+
 export async function createAppDependencies() {
     const database = await getDatabase();
     const ledgerId = 'default-ledger';
@@ -67,6 +72,18 @@ export async function createAppDependencies() {
         accountRepository,
         ledgerId,
     });
+    const speechRecognitionRepository =
+        new SpeechRecognitionRepositoryImpl(
+            new ExpoSpeechRecognitionDataSource(),
+        );
+    const transactionParserRepository =
+        new TransactionParserRepositoryImpl();
+    const parseVoiceLedgerUtterance =
+        createParseLedgerUtteranceUseCase({
+            transactionParserRepository,
+            generateId,
+            getCurrentTime: () => Date.now(),
+        });
     const getPersonDetails = createGetPersonDetailsUseCase({
         accountRepository,
         ledgerEntryRepository,
@@ -117,6 +134,8 @@ export async function createAppDependencies() {
         getPersonDetails,
         getTransactionHistory,
         correctTransaction,
+        speechRecognitionRepository,
+        parseLedgerUtterance: parseVoiceLedgerUtterance,
         generateId,
         googleAuthDataSource,
         googleAuthRepository,

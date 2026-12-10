@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useAppDependencies } from '../../../../di/AppDependenciesProvider';
 import { startSpeechRecognition } from '../../application/usecases/startSpeechRecognition';
 import type { SpeechRecognitionResult } from '../../domain/entities/SpeechRecognitionResult';
-import { ExpoSpeechRecognitionDataSource } from '../../data/datasources/ExpoSpeechRecognitionDataSource';
-import { SpeechRecognitionRepositoryImpl } from '../../data/repositories/SpeechRecognitionRepositoryImpl';
-
-const speechRecognitionRepository = new SpeechRecognitionRepositoryImpl(
-    new ExpoSpeechRecognitionDataSource(),
-);
 
 export function useSpeechRecognitionViewModel() {
+    const { speechRecognitionRepository } = useAppDependencies();
     const [result, setResult] =
         useState<SpeechRecognitionResult | null>(null);
     const [isRecognizing, setIsRecognizing] = useState(false);
@@ -30,7 +26,7 @@ export function useSpeechRecognitionViewModel() {
                 speechRecognitionRepository.abort();
             }
         };
-    }, []);
+    }, [speechRecognitionRepository]);
 
     const start = useCallback(async (language: string) => {
         if (isRecognizingRef.current) {
@@ -43,40 +39,6 @@ export function useSpeechRecognitionViewModel() {
         setError(null);
         setResult(null);
 
-        // try {
-        //     await startSpeechRecognition(
-        //         speechRecognitionRepository,
-        //         language,
-        //         (nextResult) => {
-        //             if (
-        //                 isMountedRef.current &&
-        //                 requestId === requestIdRef.current
-        //             ) {
-        //                 setResult(nextResult);
-        //             }
-        //         },
-        //     );
-        // } catch (cause) {
-        //     if (
-        //         isMountedRef.current &&
-        //         requestId === requestIdRef.current
-        //     ) {
-        //         console.error('Speech recognition failed:', cause);
-        //         setError(
-        //             cause instanceof Error
-        //                 ? cause.message
-        //                 : 'SPEECH_RECOGNITION_FAILED',
-        //         );
-        //     }
-        // } finally {
-        //     if (
-        //         isMountedRef.current &&
-        //         requestId === requestIdRef.current
-        //     ) {
-        //         isRecognizingRef.current = false;
-        //         setIsRecognizing(false);
-        //     }
-        // }
         try {
             const finalResult = await startSpeechRecognition(
                 speechRecognitionRepository,
@@ -121,13 +83,13 @@ export function useSpeechRecognitionViewModel() {
                 setIsRecognizing(false);
             }
         }
-    }, []);
+    }, [speechRecognitionRepository]);
 
     const stop = useCallback(() => {
         if (isRecognizingRef.current) {
             speechRecognitionRepository.stop();
         }
-    }, []);
+    }, [speechRecognitionRepository]);
 
     return {
         result,
