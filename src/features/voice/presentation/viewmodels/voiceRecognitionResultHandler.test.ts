@@ -58,4 +58,52 @@ describe('createVoiceRecognitionResultHandler', () => {
 
         expect(parseLedgerUtterance).not.toHaveBeenCalled();
     });
+
+    it('ignores callbacks from a previous recognition session', () => {
+        const onTranscript = jest.fn();
+        const onFinalResult = jest.fn();
+        const handleResult = createVoiceRecognitionResultHandler({
+            onTranscript,
+            onFinalResult,
+            isCurrentSession: () => false,
+        });
+
+        handleResult({
+            transcript: 'stale result',
+            confidence: 1,
+            isFinal: true,
+        });
+
+        expect(onTranscript).not.toHaveBeenCalled();
+        expect(onFinalResult).not.toHaveBeenCalled();
+    });
+
+    it('keeps transcripts scoped to their recognition session', () => {
+        const firstSessionTranscript = jest.fn();
+        const secondSessionTranscript = jest.fn();
+        const firstSession = createVoiceRecognitionResultHandler({
+            onTranscript: firstSessionTranscript,
+            onFinalResult: jest.fn(),
+        });
+        const secondSession = createVoiceRecognitionResultHandler({
+            onTranscript: secondSessionTranscript,
+            onFinalResult: jest.fn(),
+        });
+
+        firstSession({
+            transcript: 'Ram lent',
+            confidence: null,
+            isFinal: false,
+        });
+        secondSession({
+            transcript: 'yes',
+            confidence: null,
+            isFinal: false,
+        });
+
+        expect(firstSessionTranscript).toHaveBeenCalledTimes(1);
+        expect(firstSessionTranscript).toHaveBeenCalledWith('Ram lent');
+        expect(secondSessionTranscript).toHaveBeenCalledTimes(1);
+        expect(secondSessionTranscript).toHaveBeenCalledWith('yes');
+    });
 });

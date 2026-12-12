@@ -465,39 +465,79 @@ function parseAmount(tokens: Token[]): number | null {
     return group.amount;
 }
 
+
 function getNepaliPerson(
     tokens: Token[],
     suffixes: string[],
     excludedStems: Set<string>,
 ): string | null {
-    // Prefer the grammatical marker that identifies the other participant.
-    // Ignore first-person forms such as मैले/मलाई before stripping suffixes.
     for (let index = tokens.length - 1; index >= 0; index -= 1) {
         const token = tokens[index];
 
-        if (SELF_WORDS.has(token.value) || NEPALI_NAME_STOP_WORDS.has(token.value)) {
+        if (
+            SELF_WORDS.has(token.value) ||
+            NEPALI_NAME_STOP_WORDS.has(token.value)
+        ) {
             continue;
         }
 
-        const suffix = suffixes.find((candidate) => token.value.endsWith(candidate));
+        const suffix = suffixes.find((candidate) =>
+            token.value.endsWith(candidate),
+        );
+
         if (!suffix) {
             continue;
         }
 
-        const stem = token.raw.slice(0, token.raw.length - suffix.length);
-        const stemValue = token.value.slice(0, token.value.length - suffix.length);
+        const stem = token.raw.slice(0, -suffix.length);
+        const stemValue = token.value.slice(0, -suffix.length);
 
         if (
-            stemValue &&
-            !excludedStems.has(stemValue) &&
-            !SELF_WORDS.has(stemValue) &&
-            !NEPALI_NAME_STOP_WORDS.has(stemValue)
+            !stemValue ||
+            excludedStems.has(stemValue) ||
+            SELF_WORDS.has(stemValue) ||
+            NEPALI_NAME_STOP_WORDS.has(stemValue)
         ) {
-            return stem;
+            continue;
         }
+
+        const nameParts: string[] = [stem];
+
+        // Collect consecutive Nepali name tokens before the suffixed token.
+        for (
+            let previousIndex = index - 1;
+            previousIndex >= 0;
+            previousIndex -= 1
+        ) {
+            const previous = tokens[previousIndex];
+
+            if (
+                !/^[\u0900-\u097f]+$/u.test(previous.raw) ||
+                NEPALI_NAME_BOUNDARY_WORDS.has(previous.value) ||
+                excludedStems.has(previous.value)
+            ) {
+                break;
+            }
+
+            nameParts.unshift(previous.raw);
+        }
+
+        return nameParts.join(' ');
     }
 
     return null;
+}
+
+
+
+function isEnglishNameToken(token: Token | undefined): boolean {
+    return (
+        token !== undefined &&
+        /^[a-z]+(?:['-][a-z]+)*$/i.test(token.raw) &&
+        !ENGLISH_NAME_STOP_WORDS.has(token.value) &&
+        !isNumberToken(token) &&
+        !CURRENCY_WORDS.has(token.value)
+    );
 }
 
 function getEnglishNameAfter(
@@ -506,20 +546,36 @@ function getEnglishNameAfter(
     ignored: Set<string> = SELF_WORDS,
 ): string | null {
     const index = tokens.findIndex((token) => token.value === word);
+
     if (index < 0 || !tokens[index + 1]) {
         return null;
     }
 
-    const next = tokens[index + 1];
+    const first = tokens[index + 1];
+
     if (
-        isNumberToken(next) ||
-        CURRENCY_WORDS.has(next.value) ||
-        ignored.has(next.value)
+        !isEnglishNameToken(first) ||
+        ignored.has(first.value)
     ) {
         return null;
     }
 
-    return /^[a-z]/i.test(next.raw) ? next.raw : null;
+    const nameParts: string[] = [];
+
+    for (let currentIndex = index + 1; currentIndex < tokens.length; currentIndex += 1) {
+        const current = tokens[currentIndex];
+
+        if (
+            !isEnglishNameToken(current) ||
+            ignored.has(current.value)
+        ) {
+            break;
+        }
+
+        nameParts.push(current.raw);
+    }
+
+    return nameParts.length > 0 ? nameParts.join(' ') : null;
 }
 
 function getEnglishNameBefore(
@@ -527,21 +583,37 @@ function getEnglishNameBefore(
     words: Set<string>,
 ): string | null {
     const index = tokens.findIndex((token) => words.has(token.value));
+
     if (index <= 0) {
         return null;
     }
 
     const previous = tokens[index - 1];
-    if (
-        !/^[a-z]/i.test(previous.raw) ||
-        SELF_WORDS.has(previous.value) ||
-        isNumberToken(previous)
-    ) {
+
+    if (!isEnglishNameToken(previous)) {
         return null;
     }
 
-    return previous.raw;
+    const nameParts: string[] = [];
+
+    for (
+        let currentIndex = index - 1;
+        currentIndex >= 0;
+        currentIndex -= 1
+    ) {
+        const current = tokens[currentIndex];
+
+        if (!isEnglishNameToken(current)) {
+            break;
+        }
+
+        nameParts.unshift(current.raw);
+    }
+
+    return nameParts.length > 0 ? nameParts.join(' ') : null;
 }
+
+
 
 function getEnglishPerson(
     tokens: Token[],
@@ -681,14 +753,20 @@ function extractPerson(
 export class TransactionParserRepositoryImpl
     implements TransactionParserRepository
 {
-    parse(utterance: string): TransactionParseResult {
+    parse(
+        utterance: string,
+        directionOverride?: TransactionType,
+        personNameOverride?: string,
+    ): TransactionParseResult {
         const normalizedText = normalizeText(utterance).toLocaleLowerCase();
         if (!normalizedText) {
             return { status: 'unrecognized', reason: 'EMPTY_UTTERANCE' };
         }
 
         const tokens = tokenize(utterance);
-        const classification = classifyTransaction(normalizedText, tokens);
+        const classification = directionOverride
+            ? { type: directionOverride }
+            : classifyTransaction(normalizedText, tokens);
         if (!classification) {
             return { status: 'unrecognized', reason: 'UNKNOWN_PATTERN' };
         }
@@ -697,7 +775,9 @@ export class TransactionParserRepositoryImpl
             return { status: 'clarification', fields: ['direction'] };
         }
 
-        const personName = extractPerson(tokens, classification.type);
+        const personName =
+            personNameOverride?.trim() ||
+            extractPerson(tokens, classification.type);
         const amountRupees = parseAmount(tokens);
         const fields: TransactionParseClarification[] = [];
 
@@ -726,3 +806,64 @@ export class TransactionParserRepositoryImpl
         return { status: 'success', intent };
     }
 }
+
+const ENGLISH_NAME_STOP_WORDS = new Set([
+    ...SELF_WORDS,
+    'a',
+    'an',
+    'the',
+    'some',
+    'money',
+    'rupee',
+    'rupees',
+    'npr',
+    'rs',
+    'to',
+    'from',
+    'lent',
+    'loaned',
+    'borrowed',
+    'repaid',
+    'repay',
+    'returned',
+    'return',
+    'paid',
+    'back',
+    'give',
+    'gave',
+    'given',
+    'take',
+    'took',
+    'taken',
+    'yesterday',
+    'today',
+]);
+
+const NEPALI_NAME_BOUNDARY_WORDS = new Set([
+    ...NEPALI_NAME_STOP_WORDS,
+    'सापटी',
+    'रुपैयाँ',
+    'रुपया',
+    'रुपैँया',
+    'दिएँ',
+    'दिए',
+    'दियौँ',
+    'दियो',
+    'दिई',
+    'दिइन्',
+    'दिएको',
+    'दिएका',
+    'दिएकी',
+    'दिन्छु',
+    'लिएँ',
+    'लिए',
+    'लियो',
+    'लिएको',
+    'लिएका',
+    'लिएकी',
+    'फिर्ता',
+    'गर्‍यो',
+    'गरेँ',
+    'गर्नुभयो',
+    'पैसा',
+]);

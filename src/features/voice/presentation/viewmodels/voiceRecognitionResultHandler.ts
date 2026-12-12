@@ -3,15 +3,21 @@ import type { SpeechRecognitionResult } from '../../domain/entities/SpeechRecogn
 type Handlers = {
     onTranscript: (transcript: string) => void;
     onFinalResult: (result: SpeechRecognitionResult) => void;
+    isCurrentSession?: () => boolean;
 };
 
 export function createVoiceRecognitionResultHandler({
     onTranscript,
     onFinalResult,
+    isCurrentSession,
 }: Handlers) {
     let hasProcessedFinalResult = false;
 
     return (result: SpeechRecognitionResult): void => {
+        if (isCurrentSession && !isCurrentSession()) {
+            return;
+        }
+
         onTranscript(result.transcript);
 
         if (

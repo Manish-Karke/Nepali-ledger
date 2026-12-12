@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { Account } from '../../../ledger/domain/entities/Account';
 import type { VoiceAccountResolution } from '../../application/usecases/resolveVoiceTransactionAccount';
+import { useLanguage } from '../../../../shared/localization/LanguageProvider';
 
 type Props = {
   resolution: VoiceAccountResolution | null;
@@ -28,12 +29,14 @@ export function AccountResolutionSection({
   onContinue,
   onCancel,
 }: Props) {
+  const { t } = useLanguage();
+
   if (!resolution) return null;
 
   if (resolution.status === 'similar') {
     return (
       <View style={styles.card}>
-        <Text style={styles.title}>Choose the account</Text>
+        <Text style={styles.title}>{t('voiceSelectPerson')}</Text>
         {resolution.candidates.map((account) => (
           <Pressable
             key={account.id}
@@ -56,10 +59,10 @@ export function AccountResolutionSection({
           onPress={onCreateNewAccount}
           style={styles.createButton}
         >
-          <Text style={styles.createText}>These are different people — create new</Text>
+          <Text style={styles.createText}>{t('voiceCreateDifferentPerson')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onCancel} style={styles.cancelButton}>
-          <Text style={styles.cancelText}>Cancel</Text>
+          <Text style={styles.cancelText}>{t('cancel')}</Text>
         </Pressable>
       </View>
     );
@@ -70,8 +73,8 @@ export function AccountResolutionSection({
 
     return (
       <View style={styles.card}>
-        <Text style={styles.title}>Create account</Text>
-        <Text style={styles.label}>Name *</Text>
+        <Text style={styles.title}>{t('voiceCreatePerson')}</Text>
+        <Text style={styles.label}>{t('personName')} *</Text>
         <TextInput
           value={newAccountName}
           onChangeText={onUpdateName}
@@ -79,7 +82,7 @@ export function AccountResolutionSection({
           returnKeyType="done"
           style={styles.input}
         />
-        <Text style={styles.label}>Phone (optional)</Text>
+        <Text style={styles.label}>{t('phoneNumberPlaceholder')}</Text>
         <TextInput
           value={newAccountPhone}
           onChangeText={onUpdatePhone}
@@ -92,10 +95,10 @@ export function AccountResolutionSection({
           onPress={onContinue}
           style={[styles.continueButton, !canContinue && styles.disabled]}
         >
-          <Text style={styles.continueText}>Continue to transaction review</Text>
+          <Text style={styles.continueText}>{t('voiceConfirmPersonAndContinue')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onCancel} style={styles.cancelButton}>
-          <Text style={styles.cancelText}>Cancel</Text>
+          <Text style={styles.cancelText}>{t('cancel')}</Text>
         </Pressable>
       </View>
     );

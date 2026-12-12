@@ -26,10 +26,10 @@ import { createGetCurrentUserUseCase } from '@/features/auth/application/usecase
 import { createObserveAuthStateUseCase } from '@/features/auth/application/usecases/observeAuthState';
 import { ExpoSpeechRecognitionDataSource } from '../features/voice/data/datasources/ExpoSpeechRecognitionDataSource';
 import { SpeechRecognitionRepositoryImpl } from '../features/voice/data/repositories/SpeechRecognitionRepositoryImpl';
+import { ExpoSpeechOutputDataSource } from '../features/voice/data/datasources/ExpoSpeechOutputDataSource';
+import { SpeechOutputRepositoryImpl } from '../features/voice/data/repositories/SpeechOutputRepositoryImpl';
 import { TransactionParserRepositoryImpl } from '../features/voice/data/repositories/TransactionParserRepositoryImpl';
 import { parseLedgerUtterance as createParseLedgerUtteranceUseCase } from '../features/voice/application/usecases/parseLedgerUtterance';
-import { VoiceTransactionCommitRepositoryImpl } from '../features/voice/data/repositories/VoiceTransactionCommitRepositoryImpl';
-import { createConfirmVoiceTransactionUseCase } from '../features/voice/application/usecases/confirmVoiceTransaction';
 import { SqliteMoneyAccountRepository } from '../features/money/data/repositories/SqliteMoneyAccountRepository';
 import { createCreateMoneyAccountUseCase } from '../features/money/application/usecases/createMoneyAccount';
 import { createGetMoneyAccountsUseCase } from '../features/money/application/usecases/getMoneyAccounts';
@@ -120,24 +120,15 @@ export async function createAppDependencies() {
         new SpeechRecognitionRepositoryImpl(
             new ExpoSpeechRecognitionDataSource(),
         );
+    const speechOutputRepository = new SpeechOutputRepositoryImpl(
+        new ExpoSpeechOutputDataSource(),
+    );
     const transactionParserRepository =
         new TransactionParserRepositoryImpl();
     const parseVoiceLedgerUtterance =
         createParseLedgerUtteranceUseCase({
             transactionParserRepository,
-            generateId,
-            getCurrentTime: () => Date.now(),
         });
-    const voiceTransactionCommitRepository =
-        new VoiceTransactionCommitRepositoryImpl({
-            database,
-            generateId,
-            getCurrentTime: () => Date.now(),
-        });
-    const confirmVoiceTransaction =
-        createConfirmVoiceTransactionUseCase(
-            voiceTransactionCommitRepository,
-        );
     const getPersonDetails = createGetPersonDetailsUseCase({
         accountRepository,
         ledgerEntryRepository,
@@ -196,9 +187,8 @@ export async function createAppDependencies() {
         getTransactionHistory,
         correctTransaction,
         speechRecognitionRepository,
+        speechOutputRepository,
         parseLedgerUtterance: parseVoiceLedgerUtterance,
-        voiceTransactionCommitRepository,
-        confirmVoiceTransaction,
         generateId,
         googleAuthDataSource,
         googleAuthRepository,

@@ -2,6 +2,7 @@
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { Platform } from 'react-native';
 
+
 import type { SpeechRecognitionResult } from '../../domain/entities/SpeechRecognitionResult';
 
 export interface SpeechRecognitionDataSource {
@@ -17,18 +18,49 @@ export interface SpeechRecognitionDataSource {
 export class ExpoSpeechRecognitionDataSource
     implements SpeechRecognitionDataSource {
     private requestId = 0;
-
+    private activeSession: {
+        requestId: number;
+        stopRequested: boolean;
+        cancel: () => void;
+    } | null = null;
     async start(
         language: string,
         onResult: (result: SpeechRecognitionResult) => void,
     ): Promise<SpeechRecognitionResult> {
+        if (this.activeSession) {
+            this.abort();
+        }
+
         const requestId = ++this.requestId;
         const startedAt = Date.now();
+        let recognitionLanguage = language;
 
         if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
             throw new Error('SPEECH_RECOGNITION_UNAVAILABLE');
         }
 
+        // if (Platform.OS === 'android') {
+        //     if (!ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
+        //         throw new Error('ON_DEVICE_SPEECH_RECOGNITION_UNAVAILABLE');
+        //     }
+
+        //     const { installedLocales } =
+        //         await ExpoSpeechRecognitionModule.getSupportedLocales({});
+        //     recognitionLanguage =
+        //         resolveInstalledOfflineLocale(language, installedLocales) ?? '';
+        //     if (!recognitionLanguage) {
+        //         throw new Error('OFFLINE_SPEECH_LANGUAGE_UNAVAILABLE');
+        //     }
+        // } else if (Platform.OS === 'web') {
+        //     throw new Error('OFFLINE_SPEECH_RECOGNITION_UNSUPPORTED');
+        // }
+        if (Platform.OS === 'android') {
+            // Use Android's normal speech recognition service.
+            // Offline recognition is optional, not mandatory.
+            recognitionLanguage = language;
+        } else if (Platform.OS === 'web') {
+            throw new Error('SPEECH_RECOGNITION_UNSUPPORTED');
+        }
         const permission =
             await ExpoSpeechRecognitionModule.requestPermissionsAsync();
 
@@ -55,7 +87,7 @@ export class ExpoSpeechRecognitionDataSource
         console.log('[SpeechRecognition] Start requested', {
             requestId,
             startedAt,
-            language,
+            language: recognitionLanguage,
             continuous: false,
             interimResults: true,
             maxAlternatives: 1,
@@ -63,7 +95,8 @@ export class ExpoSpeechRecognitionDataSource
         });
 
         return new Promise((resolve, reject) => {
-            let latestResult: SpeechRecognitionResult | null = null;
+            let latestInterimResult: SpeechRecognitionResult | null = null;
+            let finalResult: SpeechRecognitionResult | null = null;
             let settled = false;
             let nativeError: string | null = null;
 
@@ -71,6 +104,10 @@ export class ExpoSpeechRecognitionDataSource
                 ExpoSpeechRecognitionModule.addListener(
                     'result',
                     (event) => {
+                        if (requestId !== this.requestId) {
+                            return;
+                        }
+
                         // Results contain alternatives, not transcript history.
                         const nativeResult = event.results[0];
 
@@ -84,7 +121,7 @@ export class ExpoSpeechRecognitionDataSource
                             timestamp: Date.now(),
                         });
 
-                        latestResult = {
+                        const result: SpeechRecognitionResult = {
                             transcript: nativeResult.transcript,
                             confidence:
                                 nativeResult.confidence >= 0
@@ -93,7 +130,14 @@ export class ExpoSpeechRecognitionDataSource
                             isFinal: event.isFinal,
                         };
 
-                        onResult(latestResult);
+                        if (event.isFinal) {
+                            finalResult = result;
+                        } else {
+                            latestInterimResult = result;
+                        }
+
+                        onResult(result);
+
                     },
                 );
 
@@ -141,6 +185,7 @@ export class ExpoSpeechRecognitionDataSource
                         );
                     },
                 );
+
 
             const audioEndSubscription =
                 ExpoSpeechRecognitionModule.addListener('audioend', () => {
@@ -195,36 +240,38 @@ export class ExpoSpeechRecognitionDataSource
 
             const endSubscription =
                 ExpoSpeechRecognitionModule.addListener('end', () => {
-                    console.log('[VOICE] Recognition ended', {
-                        timestamp: Date.now(),
-                        elapsedMillis: Date.now() - startedAt,
-                        nativeError,
-                        hasTranscript: Boolean(
-                            latestResult?.transcript.trim(),
-                        ),
-                    });
+                    const manuallyStopped =
+                        this.activeSession?.requestId === requestId &&
+                        this.activeSession.stopRequested;
 
-                    finish(() => {
-                        if (latestResult?.transcript.trim()) {
-                            const acceptedResult: SpeechRecognitionResult = {
-                                ...latestResult,
+                    const fallbackResult =
+                        latestInterimResult?.transcript.trim()
+                            ? {
+                                ...latestInterimResult,
                                 isFinal: true,
-                            };
+                            }
+                            : null;
 
-                            console.log(
-                                '[VOICE] Using last available transcript:',
-                                acceptedResult,
-                            );
-
-                            resolve(acceptedResult);
-                            return;
-                        }
-
-                        resolve({
+                    const acceptedResult =
+                        finalResult ??
+                        fallbackResult ?? {
                             transcript: '',
                             confidence: null,
                             isFinal: true,
-                        });
+                        };
+
+                    console.log('[VOICE] Recognition ended', {
+                        requestId,
+                        elapsedMillis: Date.now() - startedAt,
+                        nativeError,
+                        manuallyStopped,
+                        receivedNativeFinal: Boolean(finalResult),
+                        usedInterimFallback: Boolean(fallbackResult),
+                        hasTranscript: Boolean(acceptedResult.transcript.trim()),
+                    });
+
+                    finish(() => {
+                        resolve(acceptedResult);
                     });
                 });
 
@@ -247,12 +294,25 @@ export class ExpoSpeechRecognitionDataSource
 
                 settled = true;
                 cleanup();
+
+                if (this.activeSession?.requestId === requestId) {
+                    this.activeSession = null;
+                }
+
                 callback();
             };
-
+            this.activeSession = {
+                requestId,
+                stopRequested: false,
+                cancel: () =>
+                    finish(() => {
+                        reject(new Error('SPEECH_RECOGNITION_CANCELLED'));
+                    }),
+            };
             try {
                 ExpoSpeechRecognitionModule.start({
-                    lang: language,
+                    lang: recognitionLanguage,
+                    requiresOnDeviceRecognition: false,
                     continuous: false,
                     interimResults: true,
                     maxAlternatives: 1,
@@ -263,8 +323,9 @@ export class ExpoSpeechRecognitionDataSource
                     },
 
                     androidIntentOptions: {
-                        EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 4000,
-                        EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 8000,
+                        // EXTRA_PREFER_OFFLINE: true,
+                        EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1500,
+                        EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1500,
                     },
                 });
             } catch (error) {
@@ -274,17 +335,32 @@ export class ExpoSpeechRecognitionDataSource
     }
 
     stop(): void {
+        const session = this.activeSession;
+
+        if (session) {
+            session.stopRequested = true;
+        }
+
         console.log('[VOICE] Native stop requested', {
             timestamp: Date.now(),
+            requestId: session?.requestId,
         });
+
         ExpoSpeechRecognitionModule.stop();
     }
 
     abort(): void {
+        const session = this.activeSession;
+
         this.requestId += 1;
+
         console.log('[VOICE] Native abort requested', {
             timestamp: Date.now(),
+            requestId: session?.requestId,
         });
+
+        session?.cancel();
+
         ExpoSpeechRecognitionModule.abort();
     }
 }

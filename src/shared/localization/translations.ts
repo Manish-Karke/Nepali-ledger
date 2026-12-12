@@ -38,6 +38,29 @@ export const translations = {
         voiceClarifyAmount: 'रकम स्पष्ट भएन। कृपया रकमसहित फेरि बोल्नुहोस्।',
         voiceClarifyDirection:
             'कारोबारको दिशा स्पष्ट भएन। कसले कसलाई रकम दियो वा फिर्ता गर्‍यो भनेर भन्नुहोस्।',
+        voiceAskAmount: 'कति रुपैयाँको कारोबार हो?',
+        voiceAskPerson: 'कसको कारोबार हो? व्यक्तिको नाम भन्नुहोस्।',
+        voiceAskPersonName: 'कसको नाम सही हो? व्यक्तिको पूरा नाम भन्नुहोस्।',
+        voiceConfirmPersonName: '{name} नै नाम हो? हो वा होइन भन्नुहोस्।',
+        voiceConfirmPersonAndContinue: 'यो व्यक्ति पुष्टि गरेर अघि बढ्नुहोस्',
+        voiceCreatePerson: 'व्यक्ति थप्नुहोस्',
+        voiceCreateDifferentPerson: 'यी फरक व्यक्ति हुन् — नयाँ व्यक्ति थप्नुहोस्',
+        voiceCreatingPerson: 'व्यक्ति सुरक्षित गर्दैछ...',
+        voiceExistingAccount: 'पहिलेबाट भएको व्यक्ति',
+        voiceNewAccount: 'नयाँ व्यक्ति',
+        voiceDateTime: 'मिति/समय',
+        voiceOfflineRecognitionUnavailable:
+            'यो उपकरणमा इन्टरनेटबिना चल्ने बोली पहिचान उपलब्ध छैन। कारोबार सुरक्षित गर्न टाइप गर्न वा हातैले प्रविष्ट गर्न सक्नुहुन्छ।',
+        voiceOfflineLanguageUnavailable:
+            'यस भाषाको इन्टरनेटबिना चल्ने बोली मोडेल उपकरणमा छैन। इन्टरनेट सेवा प्रयोग नगरी आवाज पहिचान गर्न सकिँदैन।',
+        voiceAskDirection: 'तपाईंले पैसा दिनुभएको हो कि लिनुभएको हो?',
+        voiceAskRepaymentDirection:
+            'तपाईंले पैसा फिर्ता दिनुभएको हो कि फिर्ता पाउनुभएको हो?',
+        voiceConfirmationUnclear:
+            'माफ गर्नुहोस्, हो वा होइन भन्नुहोस्।',
+        voiceTransactionCancelled: 'कारोबार सुरक्षित गरिएन।',
+        voiceSpeechUnavailable:
+            'आवाज उपलब्ध भएन। कारोबार जाँचेर बटनबाट पुष्टि गर्न सक्नुहुन्छ।',
         voiceUnrecognized:
             'कारोबार बुझिएन। व्यक्ति, रकम र कारोबारको विवरण स्पष्ट भन्नुहोस्।',
         voiceReviewTitle: 'कारोबार जाँच्नुहोस्',
@@ -177,6 +200,29 @@ export const translations = {
         voiceClarifyAmount: 'The amount was unclear. Please speak again with the amount.',
         voiceClarifyDirection:
             'The transaction direction was unclear. Say who gave or repaid money to whom.',
+        voiceAskAmount: 'How much was the transaction?',
+        voiceAskPerson: 'Who is this transaction with? Please say the person’s name.',
+        voiceAskPersonName: 'Which person is the correct one? Please say the full name.',
+        voiceConfirmPersonName: 'Is {name} the correct name? Please say yes or no.',
+        voiceConfirmPersonAndContinue: 'Confirm this person and continue',
+        voiceCreatePerson: 'Add person',
+        voiceCreateDifferentPerson: 'These are different people — add a new person',
+        voiceCreatingPerson: 'Saving person...',
+        voiceExistingAccount: 'Existing person',
+        voiceNewAccount: 'New person',
+        voiceDateTime: 'Date/time',
+        voiceOfflineRecognitionUnavailable:
+            'On-device speech recognition is unavailable on this device. You can type or enter the transaction manually.',
+        voiceOfflineLanguageUnavailable:
+            'This language has no offline speech model installed on this device. Voice recognition cannot proceed without using an online service.',
+        voiceAskDirection: 'Did you give money or receive money?',
+        voiceAskRepaymentDirection:
+            'Did you repay the money or receive a repayment?',
+        voiceConfirmationUnclear:
+            'Sorry, please say yes or no.',
+        voiceTransactionCancelled: 'The transaction was not saved.',
+        voiceSpeechUnavailable:
+            'Speech output is unavailable. Review the transaction and use the confirm button.',
         voiceUnrecognized:
             'Could not understand the transaction. Clearly say the person, amount, and transaction.',
         voiceReviewTitle: 'Review transaction',

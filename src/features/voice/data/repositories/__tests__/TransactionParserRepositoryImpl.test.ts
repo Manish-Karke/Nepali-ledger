@@ -82,6 +82,56 @@ describe('TransactionParserRepositoryImpl', () => {
             'BORROWED',
             '5000',
         ],
+
+        [
+            'मैले फलिन्द्र कार्कीलाई ५०० रुपैयाँ सापटी दिएँ।',
+            'फलिन्द्र कार्की',
+            'LENT',
+            '500',
+        ],
+        [
+            'फलिन्द्र कार्कीले मलाई ५०० रुपैयाँ दियो।',
+            'फलिन्द्र कार्की',
+            'BORROWED',
+            '500',
+        ],
+        [
+            'फलिन्द्र कार्कीले मेरो एक हजार रुपैयाँ फिर्ता गर्‍यो।',
+            'फलिन्द्र कार्की',
+            'REPAYMENT_RECEIVED',
+            '1000',
+        ],
+        [
+            'मैले फलिन्द्र कार्कीलाई ८०० रुपैयाँ फिर्ता गरेँ।',
+            'फलिन्द्र कार्की',
+            'REPAYMENT_MADE',
+            '800',
+        ],
+        [
+            'I lent David Fernandez 500 rupees.',
+            'David Fernandez',
+            'LENT',
+            '500',
+        ],
+        [
+            'I borrowed five hundred rupees from David Fernandez.',
+            'David Fernandez',
+            'BORROWED',
+            '500',
+        ],
+        [
+            'David Fernandez repaid one thousand rupees to me.',
+            'David Fernandez',
+            'REPAYMENT_RECEIVED',
+            '1000',
+        ],
+        [
+            'I repaid eight hundred rupees to David Fernandez.',
+            'David Fernandez',
+            'REPAYMENT_MADE',
+            '800',
+        ],
+
     ])(
         'parses "%s"',
         (utterance, personName, type, amountRupees) => {
@@ -169,6 +219,41 @@ describe('TransactionParserRepositoryImpl', () => {
         expect(parser.parse('I borrowed five hundred rupees.')).toEqual({
             status: 'clarification',
             fields: ['person'],
+        });
+    });
+
+    it('applies a spoken person answer to an existing partial transaction', () => {
+        expect(
+            parser.parse(
+                'I lent one thousand rupees.',
+                undefined,
+                'Ram Kumar',
+            ),
+        ).toEqual({
+            status: 'success',
+            intent: {
+                personName: 'Ram Kumar',
+                type: 'LENT',
+                amountRupees: '1000',
+                note: null,
+            },
+        });
+    });
+
+    it('uses the spoken direction to resolve an unclear transaction', () => {
+        expect(
+            parser.parse(
+                'रामले मलाई पाँच सय रुपैयाँ फिर्ता गर्‍यो।',
+                'REPAYMENT_RECEIVED',
+            ),
+        ).toEqual({
+            status: 'success',
+            intent: {
+                personName: 'राम',
+                type: 'REPAYMENT_RECEIVED',
+                amountRupees: '500',
+                note: null,
+            },
         });
     });
 

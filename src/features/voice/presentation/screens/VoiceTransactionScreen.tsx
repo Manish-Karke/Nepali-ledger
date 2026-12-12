@@ -53,6 +53,8 @@ export default function VoiceTransactionScreen() {
         selectedAccountId,
         isSaving,
         error,
+        voiceState,
+        saveCompleted,
         start,
         stop,
         retryAccounts,
@@ -61,6 +63,7 @@ export default function VoiceTransactionScreen() {
         updateAmount,
         updateType,
         updateNote,
+        reviewUpdatedDraft,
         confirmDraft,
         accountResolution,
         newAccountName,
@@ -72,14 +75,11 @@ export default function VoiceTransactionScreen() {
         cancelDraft,
     } = useVoiceTransactionViewModel();
 
-    // const isReviewing =
-    //     parseResult?.status === 'ready_for_confirmation' || isReviewingDraft;
-    const isReviewing =
-        draft !== null &&
-        (
-            accountResolution?.status === 'exact' ||
-            isReviewingDraft
-        );
+    const isReviewing = draft !== null && isReviewingDraft;
+    const isSpeaking =
+        voiceState === 'speaking_clarification' ||
+        voiceState === 'speaking_transaction_summary' ||
+        voiceState === 'speaking_confirmation_prompt';
     const clarification =
         parseResult?.status === 'clarification' ? parseResult : null;
     const needsPersonSelection =
@@ -124,14 +124,29 @@ export default function VoiceTransactionScreen() {
         if (error === 'NO_ACCOUNTS') {
             return t('voiceNoAccounts');
         }
+        if (error === 'SPEECH_OUTPUT_UNAVAILABLE') {
+            return t('voiceSpeechUnavailable');
+        }
+        if (error === 'ON_DEVICE_SPEECH_RECOGNITION_UNAVAILABLE') {
+            return t('voiceOfflineRecognitionUnavailable');
+        }
+        if (error === 'OFFLINE_SPEECH_LANGUAGE_UNAVAILABLE') {
+            return t('voiceOfflineLanguageUnavailable');
+        }
+        if (error === 'OFFLINE_SPEECH_RECOGNITION_UNSUPPORTED') {
+            return t('voiceOfflineRecognitionUnavailable');
+        }
+        if (error === 'PERSON_CONFIRMATION_REQUIRED') {
+            return t('voicePersonNotFound');
+        }
+        if (error === 'VOICE_DRAFT_UNAVAILABLE') {
+            return t('voiceUnrecognized');
+        }
         return error;
     }
 
     async function handleConfirm(): Promise<void> {
-        const saved = await confirmDraft();
-        if (saved) {
-            router.replace('/');
-        }
+        await confirmDraft();
     }
 
     return (
@@ -154,13 +169,22 @@ export default function VoiceTransactionScreen() {
                 disabled={
                     isAccountsLoading ||
                     accountsLoadError ||
-                    draft !== null
+                    isSpeaking ||
+                    (draft !== null &&
+                        voiceState !== 'awaiting_clarification' &&
+                        voiceState !== 'awaiting_voice_confirmation')
                 }
                 onPress={() => {
                     if (isRecognizing) {
                         stop();
                     } else {
-                        void start(isNepali ? 'ne-NP' : 'en-US');
+                        const mode =
+                            voiceState === 'awaiting_clarification'
+                                ? 'CLARIFICATION_INPUT'
+                                : voiceState === 'awaiting_voice_confirmation'
+                                  ? 'CONFIRMATION_INPUT'
+                                  : 'TRANSACTION_INPUT';
+                        void start(isNepali ? 'ne-NP' : 'en-US', mode);
                     }
                 }}
                 style={[
@@ -168,7 +192,10 @@ export default function VoiceTransactionScreen() {
                     isRecognizing && styles.stopButton,
                     (isAccountsLoading ||
                         accountsLoadError ||
-                        draft !== null) &&
+                        isSpeaking ||
+                    (draft !== null &&
+                        voiceState !== 'awaiting_clarification' &&
+                        voiceState !== 'awaiting_voice_confirmation')) &&
                     styles.disabled,
                 ]}
             >
@@ -225,7 +252,32 @@ export default function VoiceTransactionScreen() {
                         {t('parsingVoiceTransaction')}
                     </Text>
                 ) : null}
+                {voiceState === 'awaiting_voice_confirmation' &&
+                !isRecognizing ? (
+                    <Text style={styles.status}>
+                        {t('voiceConfirmationUnclear')}
+                    </Text>
+                ) : null}
             </View>
+
+            {saveCompleted ? (
+                <View style={styles.feedbackCard}>
+                    <Text style={styles.status}>{t('voiceTransactionSaved')}</Text>
+                </View>
+            ) : null}
+            {voiceState === 'creating_person' ? (
+                <View style={styles.feedbackCard}>
+                    <ActivityIndicator size="small" />
+                    <Text style={styles.status}>{t('voiceCreatingPerson')}</Text>
+                </View>
+            ) : null}
+            {voiceState === 'cancelled' ? (
+                <View style={styles.feedbackCard}>
+                    <Text style={styles.status}>
+                        {t('voiceTransactionCancelled')}
+                    </Text>
+                </View>
+            ) : null}
 
             {parseResult?.status === 'unrecognized' ? (
                 <View style={styles.feedbackCard}>
@@ -315,8 +367,8 @@ export default function VoiceTransactionScreen() {
 
                     <Text style={styles.label}>
                         {draft.existingAccountId
-                            ? `Existing account: ${draft.personName}`
-                            : `New account: ${draft.personName}`}
+                            ? `${t('voiceExistingAccount')}: ${draft.personName}`
+                            : `${t('voiceNewAccount')}: ${draft.personName}`}
                     </Text>
 
                     <Text style={styles.label}>{t('transactionType')}</Text>
@@ -345,6 +397,7 @@ export default function VoiceTransactionScreen() {
                         accessibilityLabel={t('amount')}
                         value={amountText}
                         onChangeText={updateAmount}
+                        onBlur={reviewUpdatedDraft}
                         keyboardType="decimal-pad"
                         style={styles.input}
                     />
@@ -354,13 +407,15 @@ export default function VoiceTransactionScreen() {
                         accessibilityLabel={t('note')}
                         value={noteText}
                         onChangeText={updateNote}
+                        onBlur={reviewUpdatedDraft}
                         placeholder={t('notePlaceholder')}
                         style={[styles.input, styles.noteInput]}
                         multiline
                     />
 
                     <Text style={styles.label}>
-                        Date/time: {new Date(draft.occurredAt).toLocaleString()}
+                        {t('voiceDateTime')}:{' '}
+                        {new Date(draft.occurredAt).toLocaleString()}
                     </Text>
 
                     <Pressable
@@ -369,7 +424,7 @@ export default function VoiceTransactionScreen() {
                         onPress={cancelDraft}
                         style={[styles.button, styles.cancelButton]}
                     >
-                        <Text style={styles.buttonText}>Cancel</Text>
+                        <Text style={styles.buttonText}>{t('cancel')}</Text>
                     </Pressable>
 
                     <Pressable
