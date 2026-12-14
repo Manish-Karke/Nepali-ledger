@@ -45,4 +45,5 @@ export interface LedgerEntryRepository {
     findReversedEntryIds(
         entryIds: string[],
     ): Promise<string[]>;
+    findById(entryId: string): Promise<LedgerEntry | null>;
 }

@@ -17,12 +17,17 @@ export interface FirebaseAuthDataSource {
 }
 
 function mapUser(user: User): AuthUser {
+  const googleProvider = user.providerData.find(
+    (provider) => provider.providerId === GoogleAuthProvider.PROVIDER_ID,
+  );
+
   return {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL,
     emailVerified: user.emailVerified,
+    googleAccountId: googleProvider?.uid ?? null,
   };
 }
 

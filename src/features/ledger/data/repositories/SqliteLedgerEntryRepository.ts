@@ -57,7 +57,7 @@ function hasSameTransaction(
         existing.ledgerId === incoming.ledgerId &&
         existing.accountId === incoming.accountId &&
         (existing.moneyAccountId ?? null) ===
-            (incoming.moneyAccountId ?? null) &&
+        (incoming.moneyAccountId ?? null) &&
         existing.type === incoming.type &&
         existing.amountPaisa === incoming.amountPaisa &&
         existing.note === incoming.note &&
@@ -466,7 +466,7 @@ export class SqliteLedgerEntryRepository
                         reversal.ledgerId === original.ledgerId &&
                         reversal.accountId === original.accountId &&
                         (reversal.moneyAccountId ?? null) ===
-                            (original.moneyAccountId ?? null) &&
+                        (original.moneyAccountId ?? null) &&
                         reversal.type === original.type &&
                         reversal.amountPaisa === original.amountPaisa &&
                         reversal.replacementForEntryId === null;
@@ -507,7 +507,7 @@ export class SqliteLedgerEntryRepository
                             replacement.ledgerId === original.ledgerId &&
                             replacement.accountId === original.accountId &&
                             (replacement.moneyAccountId ?? null) ===
-                                (original.moneyAccountId ?? null) &&
+                            (original.moneyAccountId ?? null) &&
                             replacement.type === requested.type &&
                             replacement.amountPaisa === requested.amountPaisa &&
                             replacement.note === requested.note &&
@@ -716,25 +716,39 @@ export class SqliteLedgerEntryRepository
 
         return correctionResult;
     }
-    async findReversedEntryIds(entryIds: string[]): Promise<string[]> {
-    if (entryIds.length === 0) {
-        return [];
+    async findById(
+        entryId: string,
+    ): Promise<LedgerEntry | null> {
+        const row =
+            await this.dependencies.database.getFirstAsync<LedgerEntryRow>(
+                `
+                ${LEDGER_ENTRY_SELECT}
+                WHERE id = ?
+            `,
+                entryId,
+            );
+
+        return row ? mapRow(row) : null;
     }
+    async findReversedEntryIds(entryIds: string[]): Promise<string[]> {
+        if (entryIds.length === 0) {
+            return [];
+        }
 
-    const placeholders = entryIds.map(() => '?').join(', ');
+        const placeholders = entryIds.map(() => '?').join(', ');
 
-    const rows = await this.dependencies.database.getAllAsync<{
-        id: string;
-    }>(
-        `
+        const rows = await this.dependencies.database.getAllAsync<{
+            id: string;
+        }>(
+            `
             SELECT DISTINCT reversal_of_entry_id AS id
             FROM ledger_entries
             WHERE reversal_of_entry_id IN (${placeholders})
         `,
-        ...entryIds,
-    );
+            ...entryIds,
+        );
 
-    return rows.map((row) => row.id);
-}
+        return rows.map((row) => row.id);
+    }
 
 }

@@ -78,7 +78,11 @@ export class InMemoryLedgerEntryRepository
 
         return this.entries.get(entryId) ?? null;
     }
-
+    async findById(
+        entryId: string,
+    ): Promise<LedgerEntry | null> {
+        return this.entries.get(entryId) ?? null;
+    }
     async findByAccountId(
         accountId: string,
     ): Promise<LedgerEntry[]> {
@@ -448,17 +452,19 @@ export class InMemoryLedgerEntryRepository
             replacement,
         };
     }
-    async findReversedEntryIds(entryIds: string[]): Promise<string[]> {
-  const requestedIds = new Set(entryIds);
 
-  return Array.from(this.entries.values())
-    .filter(
-      (entry) =>
-        entry.reversalOfEntryId !== null &&
-        requestedIds.has(entry.reversalOfEntryId),
-    )
-    .map((entry) => entry.reversalOfEntryId as string);
-}
+    async findReversedEntryIds(entryIds: string[]): Promise<string[]> {
+        const requestedIds = new Set(entryIds);
+
+        return Array.from(this.entries.values())
+            .filter(
+                (entry) =>
+                    entry.reversalOfEntryId !== null &&
+                    requestedIds.has(entry.reversalOfEntryId),
+            )
+            .map((entry) => entry.reversalOfEntryId as string);
+    }
+
 
     private readonly compareEntries = (
         a: LedgerEntry,
@@ -490,7 +496,7 @@ export class InMemoryLedgerEntryRepository
             existing.ledgerId === incoming.ledgerId &&
             existing.accountId === incoming.accountId &&
             (existing.moneyAccountId ?? null) ===
-                (incoming.moneyAccountId ?? null) &&
+            (incoming.moneyAccountId ?? null) &&
             existing.type === incoming.type &&
             existing.amountPaisa === incoming.amountPaisa &&
             existing.note === incoming.note &&

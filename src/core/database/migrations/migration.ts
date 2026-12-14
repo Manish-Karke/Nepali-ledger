@@ -1,7 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { migrateToV8 } from './v8';
+import { migrateToV9 } from './migrationV9';
 
-const DATABASE_VERSION = 8;
+const DATABASE_VERSION = 9;
 
 type ColumnInfo = {
     name: string;
@@ -340,7 +341,9 @@ export async function migrateDatabase(
         if (currentVersion < 8) {
             await migrateToV8(transaction);
         }
-
+        if (currentVersion < 9) {
+            await migrateToV9(transaction);
+        }
         if (currentVersion < DATABASE_VERSION) {
             await transaction.execAsync(
                 `PRAGMA user_version = ${DATABASE_VERSION};`,

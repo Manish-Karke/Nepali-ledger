@@ -1,12 +1,11 @@
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  GoogleOneTapSignIn,
-  isCancelledResponse,
-  isNoSavedCredentialFoundResponse,
-  isSuccessResponse,
-} from 'react-native-nitro-google-signin';
 
 import type { GoogleAccount } from '../../domain/entities/GoogleAccount';
+import type {
+  GoogleIdentityDataSource,
+  GoogleIdentitySession,
+} from '@/core/data/GoogleIdentityDataSource';
 
 export interface GoogleAuthDataSource {
   restoreSession(): Promise<GoogleAccount | null>;
@@ -15,39 +14,6 @@ export interface GoogleAuthDataSource {
 }
 
 const STORAGE_KEY = 'google-auth.connected-account.v1';
-const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
-
-/**
- * GoogleOneTapSignIn.configure() must run once before any other SDK operation.
- * This feature is Android-first and uses the Web OAuth client ID as required
- * by the native SDK when google-services.json / autoDetect is not configured.
- */
-let isGoogleSdkConfigured = false;
-
-function configureGoogleSdk(): void {
-  if (isGoogleSdkConfigured) {
-    return;
-  }
-
-  if (!GOOGLE_WEB_CLIENT_ID) {
-    throw new Error('GOOGLE_WEB_CLIENT_ID_MISSING');
-  }
-
-  GoogleOneTapSignIn.configure({
-    webClientId: GOOGLE_WEB_CLIENT_ID,
-    offlineAccess: false,
-    autoSelectOnSignIn: false,
-  });
-
-  isGoogleSdkConfigured = true;
-}
-
-type NativeGoogleUser = {
-  id: string;
-  email: string | null;
-  name: string | null;
-  photo: string | null;
-};
 
 function isGoogleAccount(value: unknown): value is GoogleAccount {
   if (typeof value !== 'object' || value === null) {
@@ -65,10 +31,12 @@ function isGoogleAccount(value: unknown): value is GoogleAccount {
   );
 }
 
-function mapNativeUser(
-  user: NativeGoogleUser,
+function mapSessionToAccount(
+  session: GoogleIdentitySession,
   connectedAt: number = Date.now(),
 ): GoogleAccount {
+  const user = session.user;
+
   if (!user.id) {
     throw new Error('GOOGLE_ACCOUNT_ID_MISSING');
   }
@@ -87,64 +55,50 @@ function mapNativeUser(
 }
 
 export class GoogleAuthDataSourceImpl implements GoogleAuthDataSource {
+  constructor(
+    private readonly googleIdentityDataSource: GoogleIdentityDataSource,
+  ) {}
+
   async restoreSession(): Promise<GoogleAccount | null> {
-    configureGoogleSdk();
+    const session = this.googleIdentityDataSource.restoreSession();
 
-    const nativeUser = GoogleOneTapSignIn.getCurrentUser();
-
-    if (!nativeUser) {
+    if (!session) {
       await AsyncStorage.removeItem(STORAGE_KEY);
       return null;
     }
 
     const storedAccount = await this.readStoredAccount();
+
     const connectedAt =
-      storedAccount?.id === nativeUser.user.id
+      storedAccount?.id === session.user.id
         ? storedAccount.connectedAt
         : Date.now();
 
-    const account = mapNativeUser(nativeUser.user, connectedAt);
+    const account = mapSessionToAccount(session, connectedAt);
+
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(account));
 
     return account;
   }
 
   async signIn(): Promise<GoogleAccount | null> {
-    configureGoogleSdk();
-    await GoogleOneTapSignIn.checkPlayServices();
+    const session = await this.googleIdentityDataSource.signIn();
 
-    let response = await GoogleOneTapSignIn.signIn();
-
-    if (isNoSavedCredentialFoundResponse(response)) {
-      response = await GoogleOneTapSignIn.createAccount();
-    }
-
-    if (isNoSavedCredentialFoundResponse(response)) {
-      response = await GoogleOneTapSignIn.presentExplicitSignIn();
-    }
-
-    if (isCancelledResponse(response)) {
+    if (!session) {
       return null;
     }
 
-    if (!isSuccessResponse(response)) {
-      throw new Error('GOOGLE_SIGN_IN_FAILED');
-    }
+    const account = mapSessionToAccount(session);
 
-    const account = mapNativeUser(response.data.user);
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(account));
 
     return account;
   }
 
   async signOut(): Promise<void> {
-    configureGoogleSdk();
-
     try {
-      await GoogleOneTapSignIn.signOut();
+      await this.googleIdentityDataSource.signOut();
     } finally {
-      // Account metadata is not a credential. Clear it even if native sign-out
-      // reports an error, so the UI does not continue showing a connected user.
       await AsyncStorage.removeItem(STORAGE_KEY);
     }
   }

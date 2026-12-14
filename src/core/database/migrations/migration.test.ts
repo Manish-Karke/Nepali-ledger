@@ -24,8 +24,18 @@ describe('V7 database migration', () => {
             const accountColumnNames = await testDatabase.database.getAllAsync<{
                 name: string;
             }>('PRAGMA table_info(money_accounts);');
+const outboxColumns = await testDatabase.database.getAllAsync<{
+    name: string;
+}>('PRAGMA table_info(export_outbox);');
 
-            expect(version?.user_version).toBe(8);
+expect(version?.user_version).toBe(9);
+
+expect(outboxColumns.map((column) => column.name)).toContain(
+    'processing_started_at',
+);
+
+            expect(version?.user_version).toBe(9);
+            
             expect(defaultCash).toEqual({
                 id: 'default-cash-default-ledger',
                 opening_balance_as_of: null,
@@ -186,7 +196,8 @@ describe('V7 database migration', () => {
                 await testDatabase.database.getFirstAsync<{ user_version: number }>(
                     'PRAGMA user_version;',
                 );
-            expect(version?.user_version).toBe(8);
+            expect(version?.user_version).toBe(9);
+            
 
             const moneyAccount =
                 await testDatabase.database.getFirstAsync<{
@@ -291,7 +302,7 @@ describe('V7 database migration', () => {
                     'PRAGMA user_version;',
                 );
 
-            expect(version?.user_version).toBe(8);
+            expect(version?.user_version).toBe(9);
 
             const cashAccounts =
                 await testDatabase.database.getAllAsync<{ id: string }>(`

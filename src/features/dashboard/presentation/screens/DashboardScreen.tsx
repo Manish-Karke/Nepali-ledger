@@ -18,6 +18,7 @@ import { DashboardEmptyState } from '../components/DashboardEmptyState';
 import { MoneyBalanceSection } from '../components/MoneyBalanceSection';
 import { useDashboardViewModel } from '../viewmodels/useDashboardViewModel';
 import { ConnectGoogleButton } from '@/features/google/presentation/components/ConnectGoogleButton';
+import { GoogleSheetsBackupSection } from '@/features/googleSheets/presentation/components/GoogleSheetsBackupSection';
 
 export default function DashboardScreen() {
     const { language, setLanguage, t } = useLanguage();
@@ -106,6 +107,8 @@ export default function DashboardScreen() {
             </Pressable>
 
             <ConnectGoogleButton />
+
+            <GoogleSheetsBackupSection language={language} />
             <Text style={styles.heading}>{t('dashboard')}</Text>
 
             {error ? (

@@ -321,7 +321,7 @@ src/
 │   │       ├── components/
 │   │       └── viewmodels/
 │   │
-│   └── voice/
+│   ├── voice/
 │       ├── domain/
 │       │   ├── entities/
 │       │   ├── repositories/
@@ -338,6 +338,45 @@ src/
 │           ├── screens/
 │           ├── components/
 │           └── viewmodels/
+│
+│   └── googleSheets/ (scaffold; files are empty placeholders)
+│       ├── domain/
+│       │   ├── entities/
+│       │   │   ├── SpreadsheetConnection.ts
+│       │   │   ├── SpreadsheetMetadata.ts
+│       │   │   └── SpreadsheetIntegrityResult.ts
+│       │   ├── repositories/
+│       │   │   ├── GoogleSheetsRepository.ts
+│       │   │   └── SpreadsheetSyncRepository.ts
+│       │   └── types/
+│       │       ├── SpreadsheetStatus.ts
+│       │       └── SyncStatus.ts
+│       ├── application/
+│       │   ├── usecases/
+│       │   │   ├── ConnectGoogleAccount.ts
+│       │   │   ├── CreateUserSpreadsheet.ts
+│       │   │   ├── ExportLedgerToSpreadsheet.ts
+│       │   │   ├── CheckSpreadsheetIntegrity.ts
+│       │   │   ├── RecoverSpreadsheet.ts
+│       │   │   └── SyncLedgerToSpreadsheet.ts
+│       │   └── services/
+│       │       ├── SpreadsheetRowMapper.ts
+│       │       └── SpreadsheetIntegrityService.ts
+│       ├── infrastructure/
+│       │   ├── datasources/
+│       │   │   ├── GoogleSheetsDataSource.ts
+│       │   │   └── GoogleAuthDataSource.ts
+│       │   ├── repositories/
+│       │   │   ├── GoogleSheetsRepositoryImpl.ts
+│       │   │   └── SpreadsheetSyncRepositoryImpl.ts
+│       │   └── mappers/
+│       │       └── GoogleSheetsRowMapper.ts
+│       └── presentation/
+│           ├── viewmodels/
+│           │   └── useGoogleSheetsViewModel.ts
+│           └── components/
+│               ├── GoogleAccountConnectButton.tsx
+│               └── SpreadsheetSyncStatus.tsx
 │
 └── shared/
     ├── localization/

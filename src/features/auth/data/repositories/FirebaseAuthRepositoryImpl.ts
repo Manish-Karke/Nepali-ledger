@@ -1,20 +1,18 @@
+
 import type { AuthUser } from '../../domain/entities/AuthUser';
 import type { AuthRepository } from '../../domain/repositories/AuthRepository';
-import type {
-  FirebaseAuthDataSource,
-} from '../datasources/FirebaseAuthDataSource';
-import type {
-  GoogleSignInDataSource,
-} from '../datasources/GoogleSignInDataSource';
+import type { FirebaseAuthDataSource } from '../datasources/FirebaseAuthDataSource';
+import type { GoogleIdentityDataSource } from '@/core/data/GoogleIdentityDataSource';
 
 export class FirebaseAuthRepositoryImpl implements AuthRepository {
   constructor(
     private readonly firebaseAuthDataSource: FirebaseAuthDataSource,
-    private readonly googleSignInDataSource: GoogleSignInDataSource,
+    private readonly googleIdentityDataSource: GoogleIdentityDataSource,
   ) {}
 
   async signInWithGoogle(): Promise<AuthUser> {
-    const googleResult = await this.googleSignInDataSource.signIn();
+    const googleResult = await this.googleIdentityDataSource.signIn();
+
     if (!googleResult) {
       throw new Error('GOOGLE_SIGN_IN_CANCELLED');
     }
@@ -27,7 +25,7 @@ export class FirebaseAuthRepositoryImpl implements AuthRepository {
   async signOut(): Promise<void> {
     await Promise.all([
       this.firebaseAuthDataSource.signOut(),
-      this.googleSignInDataSource.signOut(),
+      this.googleIdentityDataSource.signOut(),
     ]);
   }
 

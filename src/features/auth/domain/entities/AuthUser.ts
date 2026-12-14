@@ -4,4 +4,5 @@ export interface AuthUser {
   displayName: string | null;
   photoURL: string | null;
   emailVerified: boolean;
+  googleAccountId: string | null;
 }
