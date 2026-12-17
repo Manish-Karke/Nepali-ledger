@@ -185,144 +185,175 @@ export function MoneyBalanceSection({
   );
 }
 
+
 const styles = StyleSheet.create({
-  section: {
-    marginTop: 24,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 12,
-    color: '#0F172A',
-  },
-  combinedCard: {
-    backgroundColor: '#0F766E',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
-  },
-  combinedLabel: {
-    color: '#CCFBF1',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  combinedAmount: {
-    color: '#FFFFFF',
-    fontSize: 30,
-    fontWeight: '800',
-    marginTop: 8,
-  },
-  combinedUnconfigured: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '700',
-    marginTop: 8,
-  },
-  archivedNote: {
-    color: '#CCFBF1',
-    fontSize: 13,
-    marginTop: 10,
-  },
-  accountsTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    marginBottom: 8,
-    color: '#0F172A',
-  },
-  accountRow: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  accountDetails: {
-    flex: 1,
-  },
-  accountName: {
-    color: '#0F172A',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  accountType: {
-    color: '#64748B',
-    fontSize: 13,
-    marginTop: 4,
-  },
-  accountAmount: {
-    color: '#0F172A',
-    fontSize: 17,
-    fontWeight: '700',
-    textAlign: 'right',
-  },
-  unconfiguredAmount: {
-    color: '#2563EB',
-    fontSize: 14,
-    fontWeight: '700',
-    textAlign: 'right',
-  },
-  setupButton: {
-    backgroundColor: '#0F766E',
-    borderRadius: 12,
-    padding: 14,
-    alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 8,
-  },
-  setupButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  secondarySetupButton: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    padding: 13,
-    alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 8,
-  },
-  secondarySetupButtonText: {
-    color: '#0F766E',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  unallocatedCard: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 8,
-  },
-  unallocatedLabel: {
-    color: '#475569',
-    fontSize: 13,
-  },
-  unallocatedAmount: {
-    color: '#334155',
-    fontSize: 17,
-    fontWeight: '700',
-    marginTop: 4,
-  },
-  state: {
-    minHeight: 88,
-    marginTop: 24,
-    marginBottom: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  mutedText: {
-    color: '#64748B',
-    textAlign: 'center',
-  },
+    section: {
+        marginTop: 24,
+    },
+
+    sectionTitle: {
+        fontSize: 17,
+        fontWeight: '800',
+        marginBottom: 12,
+        color: '#0F172A',
+    },
+
+    combinedCard: {
+        backgroundColor: '#EAF1FF',
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 15,
+        marginBottom: 16,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+    },
+
+    combinedLabel: {
+        color: '#1E293B',
+        fontSize: 15,
+        fontWeight: '700',
+    },
+
+    combinedAmount: {
+        color: '#15803D',
+        fontSize: 21,
+        fontWeight: '800',
+    },
+
+    combinedUnconfigured: {
+        color: '#2563EB',
+        fontSize: 14,
+        fontWeight: '700',
+    },
+
+    archivedNote: {
+        width: '100%',
+        color: '#64748B',
+        fontSize: 11,
+        marginTop: 4,
+    },
+
+    accountsTitle: {
+        fontSize: 15,
+        fontWeight: '700',
+        marginBottom: 10,
+        color: '#0F172A',
+    },
+
+    accountRow: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 12,
+        padding: 15,
+        marginBottom: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        borderWidth: 1,
+        borderColor: '#F1F5F9',
+    },
+
+    accountDetails: {
+        flex: 1,
+    },
+
+    accountName: {
+        color: '#0F172A',
+        fontSize: 15,
+        fontWeight: '700',
+    },
+
+    accountType: {
+        color: '#64748B',
+        fontSize: 12,
+        marginTop: 4,
+    },
+
+    accountAmount: {
+        color: '#15803D',
+        fontSize: 15,
+        fontWeight: '800',
+        textAlign: 'right',
+    },
+
+    unconfiguredAmount: {
+        color: '#2563EB',
+        fontSize: 13,
+        fontWeight: '700',
+        textAlign: 'right',
+    },
+
+    setupButton: {
+        backgroundColor: '#0F766E',
+        borderRadius: 12,
+        padding: 14,
+        alignItems: 'center',
+        marginTop: 4,
+        marginBottom: 8,
+    },
+
+    setupButtonText: {
+        color: '#FFFFFF',
+        fontSize: 14,
+        fontWeight: '700',
+    },
+
+    secondarySetupButton: {
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: '#CBD5E1',
+        borderRadius: 12,
+        padding: 13,
+        alignItems: 'center',
+        marginTop: 4,
+        marginBottom: 8,
+    },
+
+    secondarySetupButtonText: {
+        color: '#0F766E',
+        fontSize: 14,
+        fontWeight: '700',
+    },
+
+    unallocatedCard: {
+        borderWidth: 1,
+        borderColor: '#CBD5E1',
+        borderRadius: 12,
+        padding: 16,
+        marginTop: 8,
+    },
+
+    unallocatedLabel: {
+        color: '#475569',
+        fontSize: 13,
+    },
+
+    unallocatedAmount: {
+        color: '#334155',
+        fontSize: 17,
+        fontWeight: '700',
+        marginTop: 4,
+    },
+
+    state: {
+        minHeight: 88,
+        marginTop: 24,
+        marginBottom: 12,
+        backgroundColor: '#FFFFFF',
+        borderRadius: 12,
+        padding: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+    },
+
+    mutedText: {
+        color: '#64748B',
+        textAlign: 'center',
+    },
 });
+
