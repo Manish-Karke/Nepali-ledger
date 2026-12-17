@@ -1,0 +1,12 @@
+﻿{
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "node": "24.23.0",
+      "android": {
+        "buildType": "apk"
+      }
+    }
+  }
+}

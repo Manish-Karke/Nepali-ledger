@@ -1,12 +1,15 @@
-
-import { useCallback, useMemo, useReducer, useRef } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useReducer,
+    useRef,
+    useSyncExternalStore,
+} from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { useAppDependencies } from '@/di/AppDependenciesProvider';
 
-import { createGetDashboardSummaryUseCase } from '../../application/usecases/getDashboardSummary';
-
-import { createGetRecentTransactionsUseCase } from '../../application/usecases/getRecentTransactions';
 import {
     dashboardViewModelReducer,
     INITIAL_DASHBOARD_VIEW_MODEL_STATE,
@@ -16,11 +19,18 @@ import {
 
 export function useDashboardViewModel() {
     const {
-        accountRepository,
-        ledgerEntryRepository,
+        appReadinessGate,
+        getDashboardSummary,
+        getRecentTransactions,
         getMoneyBalances,
-        ledgerId,
     } = useAppDependencies();
+
+    const readiness = useSyncExternalStore(
+        appReadinessGate.subscribe,
+        appReadinessGate.getSnapshot,
+        appReadinessGate.getSnapshot,
+    );
+    const isReady = readiness.phase === 'READY';
 
     const [state, dispatch] = useReducer(
         dashboardViewModelReducer,
@@ -28,24 +38,23 @@ export function useDashboardViewModel() {
     );
 
     const hasLoaded = useRef(false);
-
-    const { getDashboardSummary, getRecentTransactions } = useMemo(() => ({
-        getDashboardSummary: createGetDashboardSummaryUseCase({
-            accountRepository,
-            ledgerEntryRepository,
-            ledgerId,
-        }),
-        getRecentTransactions: createGetRecentTransactionsUseCase({
-            accountRepository,
-            ledgerEntryRepository,
-            ledgerId,
-        }),
-    }), [accountRepository, ledgerEntryRepository, ledgerId]);
-
     const requestIdRef = useRef(0);
 
-    const reload = useCallback(async () => {
+    useEffect(() => {
+        if (!isReady) {
+            hasLoaded.current = false;
+        }
+    }, [isReady]);
+
+    const reload = useCallback(async (): Promise<void> => {
+        // Invalidate any older request even when a new request is blocked.
         const requestId = ++requestIdRef.current;
+
+        // The readiness gate protects writes and syncs. The ViewModel must
+        // separately protect financial reads and avoid showing stale rows.
+        if (!appReadinessGate.canSynchronize()) {
+            return;
+        }
 
         const isInitialLoad = !hasLoaded.current;
         dispatch({ type: 'LOAD_STARTED', isInitialLoad });
@@ -57,8 +66,12 @@ export function useDashboardViewModel() {
                 getMoneyBalances,
             );
 
-            // Ignore outdated requests.
-            if (requestId !== requestIdRef.current) {
+            // Ignore results from requests superseded by refresh, blur, or
+            // a transition back into a recovery-pending state.
+            if (
+                requestId !== requestIdRef.current ||
+                !appReadinessGate.canSynchronize()
+            ) {
                 return;
             }
 
@@ -75,26 +88,51 @@ export function useDashboardViewModel() {
                 error: 'DASHBOARD_LOAD_FAILED',
             });
         }
-    }, [getDashboardSummary, getRecentTransactions, getMoneyBalances]);
+    }, [
+        appReadinessGate,
+        getDashboardSummary,
+        getRecentTransactions,
+        getMoneyBalances,
+    ]);
 
     useFocusEffect(
         useCallback(() => {
-            void reload();
-        }, [reload]),
+            if (isReady) {
+                void reload();
+            } else {
+                // Invalidate an in-flight request when the screen is focused
+                // while ownership/recovery is unresolved.
+                requestIdRef.current += 1;
+            }
+
+            return () => {
+                requestIdRef.current += 1;
+            };
+        }, [isReady, reload]),
     );
 
     const moneyBalanceView = useMemo(
-        () => selectDashboardMoneyBalances(state.moneyBalances),
-        [state.moneyBalances],
+        () =>
+            selectDashboardMoneyBalances(
+                isReady
+                    ? state.moneyBalances
+                    : INITIAL_DASHBOARD_VIEW_MODEL_STATE.moneyBalances,
+            ),
+        [isReady, state.moneyBalances],
     );
 
+    // Never expose previous financial state while recovery is unresolved.
     return {
-        summary: state.summary,
-        recentTransactions: state.recentTransactions,
+        summary: isReady
+            ? state.summary
+            : INITIAL_DASHBOARD_VIEW_MODEL_STATE.summary,
+        recentTransactions: isReady ? state.recentTransactions : [],
         ...moneyBalanceView,
-        isLoading: state.isLoading,
-        isRefreshing: state.isRefreshing,
-        error: state.error,
+        isReady,
+        readiness,
+        isLoading: !isReady || state.isLoading,
+        isRefreshing: isReady && state.isRefreshing,
+        error: isReady ? state.error : null,
         reload,
         refresh: reload,
     };

@@ -10,7 +10,15 @@ let databasePromise: Promise<SQLiteDatabase> | null = null;
 
 async function openAndInitializeDatabase(): Promise<SQLiteDatabase> {
     const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+    // TEMPORARY DIAGNOSTIC: identify the actual SQLite file.
+    const databaseLocations = await db.getAllAsync<{
+        seq: number;
+        name: string;
+        file: string;
+    }>('PRAGMA database_list;');
 
+    console.log('[DB] REQUESTED DATABASE:', DATABASE_NAME);
+    console.log('[DB] ACTUAL DATABASE LOCATION:', databaseLocations);
     try {
         await db.execAsync(`
             PRAGMA journal_mode = WAL;

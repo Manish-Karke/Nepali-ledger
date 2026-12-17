@@ -1,170 +1,196 @@
-
 import {
-  GoogleOneTapSignIn,
-  isCancelledResponse,
-  isErrorWithCode,
-  isNoSavedCredentialFoundResponse,
-  isSuccessResponse,
-  statusCodes,
-  type OneTapSuccessData,
+    GoogleOneTapSignIn,
+    isCancelledResponse,
+    isErrorWithCode,
+    isNoSavedCredentialFoundResponse,
+    isSuccessResponse,
+    statusCodes,
+    type OneTapSuccessData,
 } from 'react-native-nitro-google-signin';
 
+/**
+ * Google Drive permission used by the spreadsheet backup feature.
+ *
+ * Keep this as an incremental scope: signing in to Firebase does not
+ * automatically request Drive access.
+ */
 export const GOOGLE_DRIVE_FILE_SCOPE =
-  'https://www.googleapis.com/auth/drive.file';
+    'https://www.googleapis.com/auth/drive.file';
 
+/**
+ * The subset of the native Google session that the application needs.
+ *
+ * `user.id` is Google's stable account identifier. It is not the Firebase UID.
+ */
 export type GoogleIdentitySession = Pick<
-  OneTapSuccessData,
-  'user' | 'idToken' | 'scopes'
+    OneTapSuccessData,
+    'user' | 'idToken' | 'scopes'
 >;
 
 export interface GoogleIdentityDataSource {
-  signIn(): Promise<GoogleIdentitySession | null>;
-
-  restoreSession(): GoogleIdentitySession | null;
-
-  requestDriveAccess(): Promise<string | null>;
-
-  getDriveAccessToken(): Promise<string>;
-
-  clearCachedAccessToken(accessToken: string): Promise<void>;
-
-  signOut(): Promise<void>;
+    signIn(): Promise<GoogleIdentitySession | null>;
+    restoreSession(): GoogleIdentitySession | null;
+    requestDriveAccess(): Promise<string | null>;
+    getDriveAccessToken(): Promise<string>;
+    clearCachedAccessToken(accessToken: string): Promise<void>;
+    signOut(): Promise<void>;
 }
 
-const GOOGLE_WEB_CLIENT_ID =
-  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
-
-let isConfigured = false;
-
-function configureGoogleSdk(): void {
-  if (isConfigured) {
-    return;
-  }
-
-  if (!GOOGLE_WEB_CLIENT_ID) {
-    throw new Error('GOOGLE_WEB_CLIENT_ID_MISSING');
-  }
-
-  GoogleOneTapSignIn.configure({
-    webClientId: GOOGLE_WEB_CLIENT_ID,
-    offlineAccess: false,
-    autoSelectOnSignIn: false,
-  });
-
-  isConfigured = true;
+function toGoogleIdentitySession(
+    data: OneTapSuccessData,
+): GoogleIdentitySession {
+    return {
+        user: data.user,
+        idToken: data.idToken,
+        scopes: [...data.scopes],
+    };
 }
 
-function mapSession(data: OneTapSuccessData): GoogleIdentitySession {
-  return {
-    user: data.user,
-    idToken: data.idToken,
-    scopes: data.scopes,
-  };
+function isUserCancelled(cause: unknown): boolean {
+    return (
+        isErrorWithCode(cause) &&
+        cause.code === statusCodes.SIGN_IN_CANCELLED
+    );
 }
 
 export class GoogleIdentityDataSourceImpl
-  implements GoogleIdentityDataSource
+    implements GoogleIdentityDataSource
 {
-  async signIn(): Promise<GoogleIdentitySession | null> {
-    configureGoogleSdk();
+    private configured = false;
 
-    await GoogleOneTapSignIn.checkPlayServices();
+    /** Configure the native SDK once before using any of its methods. */
+    private configure(): void {
+        if (this.configured) {
+            return;
+        }
 
-    let response = await GoogleOneTapSignIn.signIn();
+        const webClientId =
+            process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 
-    if (isNoSavedCredentialFoundResponse(response)) {
-      response = await GoogleOneTapSignIn.createAccount();
+        if (!webClientId) {
+            throw new Error('GOOGLE_WEB_CLIENT_ID_MISSING');
+        }
+
+        GoogleOneTapSignIn.configure({
+            webClientId,
+            offlineAccess: false,
+            autoSelectOnSignIn: false,
+        });
+
+        this.configured = true;
     }
 
-    if (isNoSavedCredentialFoundResponse(response)) {
-      response = await GoogleOneTapSignIn.presentExplicitSignIn();
+    async signIn(): Promise<GoogleIdentitySession | null> {
+        this.configure();
+        await GoogleOneTapSignIn.checkPlayServices();
+
+        let response = await GoogleOneTapSignIn.signIn();
+
+        // The low-friction sign-in flow only considers previously authorized
+        // accounts. Fall back to the interactive account chooser when needed.
+        if (isNoSavedCredentialFoundResponse(response)) {
+            response = await GoogleOneTapSignIn.createAccount();
+        }
+
+        if (isNoSavedCredentialFoundResponse(response)) {
+            response = await GoogleOneTapSignIn.presentExplicitSignIn();
+        }
+
+        if (isCancelledResponse(response)) {
+            return null;
+        }
+
+        if (!isSuccessResponse(response) || !response.data) {
+            throw new Error('GOOGLE_SIGN_IN_FAILED');
+        }
+
+        return toGoogleIdentitySession(response.data);
     }
 
-    if (isCancelledResponse(response)) {
-      return null;
+    /**
+     * Read the native SDK's persisted session without showing account UI.
+     * `getCurrentUser()` is synchronous in react-native-nitro-google-signin.
+     */
+    restoreSession(): GoogleIdentitySession | null {
+        this.configure();
+
+        const currentUser = GoogleOneTapSignIn.getCurrentUser();
+
+        return currentUser
+            ? toGoogleIdentitySession(currentUser)
+            : null;
     }
 
-    if (!isSuccessResponse(response) || !response.data) {
-      throw new Error('GOOGLE_SIGN_IN_FAILED');
+    /**
+     * Obtain Drive permission only when required. Existing users who have
+     * already granted the scope do not see another consent prompt.
+     */
+    async requestDriveAccess(): Promise<string | null> {
+        this.configure();
+
+        const session = this.restoreSession();
+
+        if (!session) {
+            throw new Error('GOOGLE_SIGN_IN_REQUIRED');
+        }
+
+        if (session.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
+            return this.getDriveAccessToken();
+        }
+
+        try {
+            const authorization =
+                await GoogleOneTapSignIn.requestScopes([
+                    GOOGLE_DRIVE_FILE_SCOPE,
+                ]);
+
+            return authorization.accessToken;
+        } catch (cause) {
+            // Android reports scope-consent cancellation as a rejected
+            // SIGN_IN_CANCELLED error; iOS may return a null access token.
+            if (isUserCancelled(cause)) {
+                return null;
+            }
+
+            throw cause;
+        }
     }
 
-    return mapSession(response.data);
-  }
+    /** Retrieve a token only when the persisted session has Drive permission. */
+    async getDriveAccessToken(): Promise<string> {
+        this.configure();
 
-  restoreSession(): GoogleIdentitySession | null {
-    configureGoogleSdk();
+        const session = this.restoreSession();
 
-    const currentUser = GoogleOneTapSignIn.getCurrentUser();
+        if (!session) {
+            throw new Error('GOOGLE_SIGN_IN_REQUIRED');
+        }
 
-    return currentUser ? mapSession(currentUser) : null;
-  }
+        if (!session.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
+            throw new Error('GOOGLE_DRIVE_SCOPE_NOT_GRANTED');
+        }
 
-  async requestDriveAccess(): Promise<string | null> {
-    configureGoogleSdk();
+        const tokens = await GoogleOneTapSignIn.getTokens();
 
-    const currentUser = GoogleOneTapSignIn.getCurrentUser();
+        if (!tokens.accessToken) {
+            throw new Error('GOOGLE_DRIVE_ACCESS_TOKEN_MISSING');
+        }
 
-    if (!currentUser) {
-      throw new Error('GOOGLE_SIGN_IN_REQUIRED');
+        return tokens.accessToken;
     }
 
-    if (currentUser.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
-      return this.getDriveAccessToken();
+    async clearCachedAccessToken(accessToken: string): Promise<void> {
+        this.configure();
+
+        if (!accessToken.trim()) {
+            throw new Error('GOOGLE_ACCESS_TOKEN_REQUIRED');
+        }
+
+        await GoogleOneTapSignIn.clearCachedAccessToken(accessToken);
     }
 
-    try {
-      const result = await GoogleOneTapSignIn.requestScopes([
-        GOOGLE_DRIVE_FILE_SCOPE,
-      ]);
-
-      return result.accessToken;
-    } catch (cause) {
-      if (
-        isErrorWithCode(cause) &&
-        cause.code === statusCodes.SIGN_IN_CANCELLED
-      ) {
-        return null;
-      }
-
-      throw cause;
+    async signOut(): Promise<void> {
+        this.configure();
+        await GoogleOneTapSignIn.signOut();
     }
-  }
-
-  async getDriveAccessToken(): Promise<string> {
-    configureGoogleSdk();
-
-    const currentUser = GoogleOneTapSignIn.getCurrentUser();
-
-    if (!currentUser) {
-      throw new Error('GOOGLE_SIGN_IN_REQUIRED');
-    }
-
-    if (!currentUser.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
-      throw new Error('GOOGLE_DRIVE_SCOPE_NOT_GRANTED');
-    }
-
-    const tokens = await GoogleOneTapSignIn.getTokens();
-
-    if (!tokens.accessToken) {
-      throw new Error('GOOGLE_DRIVE_ACCESS_TOKEN_MISSING');
-    }
-
-    return tokens.accessToken;
-  }
-
-  async clearCachedAccessToken(accessToken: string): Promise<void> {
-    configureGoogleSdk();
-
-    if (!accessToken.trim()) {
-      throw new Error('GOOGLE_ACCESS_TOKEN_REQUIRED');
-    }
-
-    await GoogleOneTapSignIn.clearCachedAccessToken(accessToken);
-  }
-
-  async signOut(): Promise<void> {
-    configureGoogleSdk();
-
-    await GoogleOneTapSignIn.signOut();
-  }
 }

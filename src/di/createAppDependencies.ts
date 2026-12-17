@@ -4,10 +4,37 @@ import * as Crypto from 'expo-crypto';
 // Core
 import { getDatabase } from '../core/database/database';
 
+import {
+    createAppReadinessGate,
+    type AppReadinessGate,
+} from '@/application/services/AppReadinessGate';
+
+import { SqliteLocalDataInspector } from
+    '@/core/database/datasources/SqliteLocalDataInspector';
+
+import { SqliteLocalDataOwnershipDataSource } from
+    '@/core/database/datasources/SqliteLocalDataOwnershipDataSource';
+
+import { LocalDataOwnershipRepositoryImpl } from
+    '@/core/data/repositories/LocalDataOwnershipRepositoryImpl';
+
+import { createResolveLocalDataOwnershipUseCase } from
+    '@/core/application/usecases/resolveLocalDataOwnership';
+
+import { createClaimLocalDataOwnershipUseCase } from
+    '@/core/application/usecases/claimLocalDataOwnership';
+
 // Network
 import { NetInfoConnectivityRepository } from
     '@/core/network/data/repositories/NetInfoConnectivityRepository';
-
+import { SqliteBackupSnapshotDataSource } from
+    '@/features/googleSheets/infrastructure/datasources/SqliteBackupSnapshotDataSource';
+import { GoogleSheetsBackupV2Repository } from
+    '@/features/googleSheets/infrastructure/repositories/GoogleSheetsBackupV2Repository';
+import { createCreateBackupV2UseCase } from
+    '@/features/googleSheets/application/usecases/createBackupV2';
+import { createRestoreBackupV2UseCase } from
+    '@/features/googleSheets/application/usecases/restoreBackupV2';
 // Application orchestration
 import { createRunLedgerMutationWithSpreadsheetSync } from
     '@/application/usecases/RunLedgerMutationWithSpreadsheetSync';
@@ -18,9 +45,6 @@ import { SqliteAccountRepository } from
 
 import { SqliteLedgerEntryRepository } from
     '../features/ledger/data/repositories/SqliteLedgerEntryRepository';
-
-import { MOCK_ACCOUNTS } from
-    '@/features/ledger/data/seed/mockAccounts';
 
 import { createGetPersonDetailsUseCase } from
     '../features/ledger/application/usecases/getPersonDetails';
@@ -84,7 +108,7 @@ import { createDisconnectGoogleAccountUseCase } from
 import { createGetConnectedGoogleAccountUseCase } from
     '@/features/google/application/usecases/getConnectedGoogleAccount';
 
-import { GoogleIdentityDataSourceImpl } from
+import { GOOGLE_DRIVE_FILE_SCOPE, GoogleIdentityDataSourceImpl } from
     '@/core/data/GoogleIdentityDataSource';
 
 // Google Sheets infrastructure
@@ -171,6 +195,127 @@ import { createGetCurrentUserUseCase } from
 
 import { createObserveAuthStateUseCase } from
     '@/features/auth/application/usecases/observeAuthState';
+import { createStartupRecoveryUseCase } from '@/core/application/usecases/startupRecovery';
+import { createGetRecentTransactionsUseCase } from '@/features/dashboard/application/usecases/getRecentTransactions';
+import { createGetDashboardSummaryUseCase } from '@/features/dashboard/application/usecases/getDashboardSummary';
+
+type OperationFunction<TArguments extends unknown[], TResult> =
+    (...args: TArguments) => TResult;
+
+type ExecutableOperation<TArguments extends unknown[], TResult> = {
+    execute: (...args: TArguments) => TResult;
+};
+
+type AsyncOperationFunction<TArguments extends unknown[], TResult> =
+    (...args: TArguments) => Promise<TResult>;
+
+type AsyncExecutableOperation<TArguments extends unknown[], TResult> = {
+    execute: (...args: TArguments) => Promise<TResult>;
+};
+
+/**
+ * Reads the Google provider UID exposed by the Firebase Auth mapper.
+ * Never substitute Firebase UID, email, or display name for this value.
+ *
+ * FirebaseAuthDataSource must populate AuthUser.googleAccountId from:
+ * user.providerData.find(
+ *   (provider) => provider.providerId === GoogleAuthProvider.PROVIDER_ID,
+ * )?.uid ?? null
+ */
+function getFirebaseGoogleAccountId(user: unknown): string | null {
+    if (typeof user !== 'object' || user === null) {
+        return null;
+    }
+
+    if (!('googleAccountId' in user)) {
+        return null;
+    }
+
+    const googleAccountId = user.googleAccountId;
+
+    return (
+        typeof googleAccountId === 'string' &&
+        googleAccountId.trim().length > 0
+    )
+        ? googleAccountId
+        : null;
+}
+
+function withWriteAccess<TArguments extends unknown[], TResult>(
+    readinessGate: AppReadinessGate,
+    operation: OperationFunction<TArguments, TResult>,
+): OperationFunction<TArguments, TResult>;
+function withWriteAccess<TArguments extends unknown[], TResult>(
+    readinessGate: AppReadinessGate,
+    operation: ExecutableOperation<TArguments, TResult>,
+): ExecutableOperation<TArguments, TResult>;
+function withWriteAccess<TArguments extends unknown[], TResult>(
+    readinessGate: AppReadinessGate,
+    operation:
+        | OperationFunction<TArguments, TResult>
+        | ExecutableOperation<TArguments, TResult>,
+):
+    | OperationFunction<TArguments, TResult>
+    | ExecutableOperation<TArguments, TResult> {
+    if (typeof operation === 'function') {
+        return (...args: TArguments): TResult => {
+            readinessGate.assertCanWrite();
+            return operation(...args);
+        };
+    }
+
+    return {
+        execute: (...args: TArguments): TResult => {
+            readinessGate.assertCanWrite();
+            return operation.execute(...args);
+        },
+    };
+}
+
+function withSynchronizationAccess<TArguments extends unknown[], TResult>(
+    readinessGate: AppReadinessGate,
+    operation: AsyncOperationFunction<TArguments, TResult>,
+): AsyncOperationFunction<TArguments, TResult>;
+function withSynchronizationAccess<TArguments extends unknown[], TResult>(
+    readinessGate: AppReadinessGate,
+    operation: AsyncExecutableOperation<TArguments, TResult>,
+): AsyncExecutableOperation<TArguments, TResult>;
+function withSynchronizationAccess<TArguments extends unknown[], TResult>(
+    readinessGate: AppReadinessGate,
+    operation:
+        | AsyncOperationFunction<TArguments, TResult>
+        | AsyncExecutableOperation<TArguments, TResult>,
+):
+    | AsyncOperationFunction<TArguments, TResult>
+    | AsyncExecutableOperation<TArguments, TResult> {
+    const assertCanSynchronize = (): void => {
+        if (!readinessGate.canSynchronize()) {
+            throw new Error('APP_SYNCHRONIZATION_BLOCKED_DURING_RECOVERY');
+        }
+    };
+
+    if (typeof operation === 'function') {
+        return (...args: TArguments): Promise<TResult> => {
+            try {
+                assertCanSynchronize();
+                return operation(...args);
+            } catch (cause) {
+                return Promise.reject(cause);
+            }
+        };
+    }
+
+    return {
+        execute: (...args: TArguments): Promise<TResult> => {
+            try {
+                assertCanSynchronize();
+                return operation.execute(...args);
+            } catch (cause) {
+                return Promise.reject(cause);
+            }
+        },
+    };
+}
 
 /* -------------------------------------------------------------------------- */
 /* Dependency Factory                                                         */
@@ -188,6 +333,43 @@ export async function createAppDependencies() {
     const generateId = () => Crypto.randomUUID();
 
     const getCurrentTime = () => Date.now();
+
+    // One shared gate controls writes and cloud synchronization for this app instance.
+    const appReadinessGate = createAppReadinessGate();
+    let backupRestoreOperationInFlight = false;
+
+    const assertAuthenticationCanChange = (): void => {
+        if (
+            backupRestoreOperationInFlight ||
+            appReadinessGate.getSnapshot().phase === 'RESTORING'
+        ) {
+            throw new Error('AUTH_SESSION_CHANGE_BLOCKED_DURING_RESTORE');
+        }
+    };
+
+    const backupSnapshotDataSource =
+        new SqliteBackupSnapshotDataSource(database);
+    const localDataInspector =
+        new SqliteLocalDataInspector(database);
+
+    const localDataOwnershipDataSource =
+        new SqliteLocalDataOwnershipDataSource(database);
+
+    const localDataOwnershipRepository =
+        new LocalDataOwnershipRepositoryImpl(
+            localDataOwnershipDataSource,
+        );
+
+    const resolveLocalDataOwnership =
+        createResolveLocalDataOwnershipUseCase({
+            localDataInspector,
+            localDataOwnershipRepository,
+        });
+
+    const claimLocalDataOwnership =
+        createClaimLocalDataOwnershipUseCase({
+            localDataOwnershipRepository,
+        });
 
     /* ---------------------------------------------------------------------- */
     /* Connectivity                                                            */
@@ -227,13 +409,16 @@ export async function createAppDependencies() {
     /* Money Use Cases                                                         */
     /* ---------------------------------------------------------------------- */
 
-    const createMoneyAccount =
+    const createMoneyAccountLocal =
         createCreateMoneyAccountUseCase({
             moneyAccountRepository,
             ledgerId,
             generateId,
             getCurrentTime,
         });
+
+    const createMoneyAccount =
+        withWriteAccess(appReadinessGate, createMoneyAccountLocal);
 
     const getMoneyAccounts =
         createGetMoneyAccountsUseCase({
@@ -247,10 +432,13 @@ export async function createAppDependencies() {
             ledgerId,
         });
 
-    const archiveMoneyAccount =
+    const archiveMoneyAccountLocal =
         createArchiveMoneyAccountUseCase({
             moneyAccountRepository,
         });
+
+    const archiveMoneyAccount =
+        withWriteAccess(appReadinessGate, archiveMoneyAccountLocal);
 
     const getMoneyBalances =
         createGetMoneyBalancesUseCase({
@@ -259,7 +447,7 @@ export async function createAppDependencies() {
             ledgerId,
         });
 
-    const initializeMoneyAccounts =
+    const initializeMoneyAccountsLocal =
         createInitializeMoneyAccountsUseCase({
             moneyAccountRepository,
             generateId,
@@ -267,22 +455,31 @@ export async function createAppDependencies() {
             ledgerId,
         });
 
+    const initializeMoneyAccounts =
+        withWriteAccess(appReadinessGate, initializeMoneyAccountsLocal);
+
     /* ---------------------------------------------------------------------- */
     /* Ledger Use Cases                                                        */
     /* ---------------------------------------------------------------------- */
 
-    const updateAccount =
+    const updateAccountLocal =
         createUpdateAccountUseCase({
             accountRepository,
         });
 
-    const createAccount =
+    const updateAccount =
+        withWriteAccess(appReadinessGate, updateAccountLocal);
+
+    const createAccountLocal =
         createCreateAccountUseCase({
             accountRepository,
             ledgerId,
             generateId,
             getCurrentTime,
         });
+
+    const createAccount =
+        withWriteAccess(appReadinessGate, createAccountLocal);
 
     const getAccounts =
         createGetAccountsUseCase({
@@ -303,18 +500,8 @@ export async function createAppDependencies() {
             ledgerId,
         });
 
-    /* ---------------------------------------------------------------------- */
-    /* Development Seed                                                        */
-    /* ---------------------------------------------------------------------- */
-
-    for (const account of MOCK_ACCOUNTS) {
-        const existing =
-            await accountRepository.findById(account.id);
-
-        if (!existing) {
-            await accountRepository.create(account);
-        }
-    }
+    // Development seed is intentionally deferred until local ownership and
+    // remote-backup discovery have completed. Never seed before classification.
 
     /* ---------------------------------------------------------------------- */
     /* Local Transaction Use Cases                                             */
@@ -393,6 +580,13 @@ export async function createAppDependencies() {
         new SqliteSpreadsheetBackupSettingsRepository(
             database,
         );
+    const backupSnapshotRepository =
+        new GoogleSheetsBackupV2Repository({
+            googleSheetsDataSource,
+            googleSpreadsheetRepository,
+            googleAuthDataSource,
+        });
+
 
     const sqliteExportOutboxDataSource =
         new SqliteExportOutboxDataSourceImpl(
@@ -435,25 +629,67 @@ export async function createAppDependencies() {
 
             getCurrentTime,
         });
+    const createBackupV2Local = createCreateBackupV2UseCase({
+        googleAuthDataSource,
+        backupSettingsRepository,
+        snapshotDataSource: backupSnapshotDataSource,
+        backupSnapshotRepository,
+        generateId,
+        getCurrentTime,
+    });
 
+    // V2 snapshot creation writes to Google Sheets, so it is blocked until
+    // local ownership and startup recovery have been resolved.
+    const createBackupV2 = withSynchronizationAccess(
+        appReadinessGate,
+        createBackupV2Local,
+    );
+
+    // Restore is intentionally NOT wrapped in the readiness guard. Only the
+    // startup-recovery use case receives this operation and controls when it
+    // may execute. Its pre-import callback validates identity after discovery.
+    const restoreBackupV2 = createRestoreBackupV2UseCase({
+        googleAuthDataSource,
+        backupSnapshotRepository,
+        snapshotDataSource: backupSnapshotDataSource,
+    });
     /* ---------------------------------------------------------------------- */
     /* Spreadsheet Use Cases                                                   */
     /* ---------------------------------------------------------------------- */
 
-    const exportLedgerToSpreadsheet =
+    const exportLedgerToSpreadsheetLocal =
         createExportLedgerToSpreadsheet(
             spreadsheetSyncRepository,
         );
 
-    const syncLedgerToSpreadsheet =
+    // Exporting ledger contents is a protected operation too.
+    const exportLedgerToSpreadsheet =
+        withWriteAccess(
+            appReadinessGate,
+            exportLedgerToSpreadsheetLocal,
+        );
+
+    const syncLedgerToSpreadsheetLocal =
         createSyncLedgerToSpreadsheet(
             spreadsheetSyncRepository,
         );
 
-    const createUserSpreadsheet =
+    const syncLedgerToSpreadsheet =
+        withSynchronizationAccess(
+            appReadinessGate,
+            syncLedgerToSpreadsheetLocal,
+        );
+
+    const createUserSpreadsheetLocal =
         createCreateUserSpreadsheet(
             googleSpreadsheetRepository,
             googleIdentityDataSource,
+        );
+
+    const createUserSpreadsheet =
+        withWriteAccess(
+            appReadinessGate,
+            createUserSpreadsheetLocal,
         );
 
     const getConnectedGoogleAccount =
@@ -467,7 +703,7 @@ export async function createAppDependencies() {
             backupSettingsRepository,
         });
 
-    const enableSpreadsheetBackup =
+    const enableSpreadsheetBackupLocal =
         createEnableSpreadsheetBackup({
             googleAuthRepository,
             backupSettingsRepository,
@@ -475,6 +711,12 @@ export async function createAppDependencies() {
             exportLedgerToSpreadsheet,
             getCurrentTime,
         });
+
+    const enableSpreadsheetBackup =
+        withWriteAccess(
+            appReadinessGate,
+            enableSpreadsheetBackupLocal,
+        );
 
     const disableSpreadsheetBackup =
         createDisableSpreadsheetBackup({
@@ -486,12 +728,18 @@ export async function createAppDependencies() {
     /* Pending Spreadsheet Synchronization                                    */
     /* ---------------------------------------------------------------------- */
 
-    const syncPendingSpreadsheetChanges =
+    const syncPendingSpreadsheetChangesLocal =
         createSyncPendingSpreadsheetChanges({
             getSpreadsheetBackupStatus,
             syncLedgerToSpreadsheet,
             connectivityRepository,
         });
+
+    const syncPendingSpreadsheetChanges =
+        withSynchronizationAccess(
+            appReadinessGate,
+            syncPendingSpreadsheetChangesLocal,
+        );
 
     /* ---------------------------------------------------------------------- */
     /* Transaction + Spreadsheet Orchestration                                */
@@ -501,10 +749,19 @@ export async function createAppDependencies() {
     // SQLite commit first, spreadsheet sync second.
     const saveTransaction =
         createRunLedgerMutationWithSpreadsheetSync({
-            executeMutation: saveTransactionLocal,
+            executeMutation: withWriteAccess(
+                appReadinessGate,
+                saveTransactionLocal,
+            ),
 
             // Includes alreadySaved === true.
-            isCommitted: (result) => result.success,
+            isCommitted: (result: unknown): boolean => {
+                if (typeof result !== 'object' || result === null) {
+                    return false;
+                }
+
+                return 'success' in result && result.success === true;
+            },
 
             syncPendingSpreadsheetChanges,
 
@@ -528,7 +785,10 @@ export async function createAppDependencies() {
     // SQLite correction transaction has committed.
     const correctTransaction =
         createRunLedgerMutationWithSpreadsheetSync({
-            executeMutation: correctTransactionLocal,
+            executeMutation: withWriteAccess(
+                appReadinessGate,
+                correctTransactionLocal,
+            ),
 
             isCommitted: () => true,
 
@@ -553,15 +813,29 @@ export async function createAppDependencies() {
     /* Google Account Use Cases                                                */
     /* ---------------------------------------------------------------------- */
 
-    const connectGoogleAccount =
+    const connectGoogleAccountLocal =
         createConnectGoogleAccountUseCase({
             googleAuthRepository,
         });
 
-    const disconnectGoogleAccount =
+    const connectGoogleAccount = async (
+        ...args: Parameters<typeof connectGoogleAccountLocal>
+    ): Promise<Awaited<ReturnType<typeof connectGoogleAccountLocal>>> => {
+        assertAuthenticationCanChange();
+        return connectGoogleAccountLocal(...args);
+    };
+
+    const disconnectGoogleAccountLocal =
         createDisconnectGoogleAccountUseCase({
             googleAuthRepository,
         });
+
+    const disconnectGoogleAccount = async (
+        ...args: Parameters<typeof disconnectGoogleAccountLocal>
+    ): Promise<Awaited<ReturnType<typeof disconnectGoogleAccountLocal>>> => {
+        assertAuthenticationCanChange();
+        return disconnectGoogleAccountLocal(...args);
+    };
 
     /* ---------------------------------------------------------------------- */
     /* Automatic Sync Lifecycle                                                */
@@ -576,8 +850,17 @@ export async function createAppDependencies() {
         }
 
         let wasOnline: boolean | null = null;
+        let wasReady = appReadinessGate.canSynchronize();
 
         const requestSync = (trigger: string): void => {
+            if (!appReadinessGate.canSynchronize()) {
+                console.log('[SHEETS][SYNC_SKIPPED_NOT_READY]', {
+                    trigger,
+                    readiness: appReadinessGate.getSnapshot(),
+                });
+                return;
+            }
+
             console.log(`[SHEETS][${trigger}]`);
 
             void syncPendingSpreadsheetChanges
@@ -596,8 +879,8 @@ export async function createAppDependencies() {
                 });
         };
 
-        // 1. Listen for connectivity changes.
-        const unsubscribe =
+        // 1. Listen for connectivity changes. Reconnects cannot bypass readiness.
+        const unsubscribeConnectivity =
             connectivityRepository.subscribe((network) => {
                 const isOnline =
                     network.isConnected &&
@@ -610,12 +893,25 @@ export async function createAppDependencies() {
                 wasOnline = isOnline;
             });
 
-        // 2. Recover pending events on app startup.
+        // 2. If startup/auth recovery completes after this listener starts,
+        // run one sync on the transition into READY.
+        const unsubscribeReadiness = appReadinessGate.subscribe(() => {
+            const isReady = appReadinessGate.canSynchronize();
+
+            if (!wasReady && isReady) {
+                requestSync('APP_BECAME_READY');
+            }
+
+            wasReady = isReady;
+        });
+
+        // 3. This is a no-op while recovery is pending; safe when already READY.
         requestSync('APP_STARTUP_SYNC');
 
-        // 3. Return cleanup function.
+        // 4. Return cleanup function.
         const stop = (): void => {
-            unsubscribe();
+            unsubscribeConnectivity();
+            unsubscribeReadiness();
 
             if (stopSpreadsheetSyncListener === stop) {
                 stopSpreadsheetSyncListener = null;
@@ -640,12 +936,12 @@ export async function createAppDependencies() {
             googleIdentityDataSource,
         );
 
-    const authSignInWithGoogle =
+    const authSignInWithGoogleLocal =
         createSignInWithGoogleUseCase({
             authRepository,
         });
 
-    const authSignOut =
+    const authSignOutLocal =
         createSignOutUseCase({
             authRepository,
         });
@@ -654,10 +950,141 @@ export async function createAppDependencies() {
         createGetCurrentUserUseCase({
             authRepository,
         });
+        const requestGoogleDriveAccess = async (): Promise<boolean> => {
+    const expectedGoogleAccountId =
+        getFirebaseGoogleAccountId(authGetCurrentUser());
 
-    const authObserveState =
+    const initialSession =
+        googleIdentityDataSource.restoreSession();
+
+    if (
+        !expectedGoogleAccountId ||
+        !initialSession ||
+        initialSession.user.id !== expectedGoogleAccountId
+    ) {
+        throw new Error('GOOGLE_IDENTITY_MISMATCH');
+    }
+
+    // This opens Google's incremental permission-consent flow.
+    const accessToken =
+        await googleIdentityDataSource.requestDriveAccess();
+
+    // User cancelled the consent dialog.
+    if (!accessToken) {
+        return false;
+    }
+
+    // Verify that permission was actually granted to the same account.
+    const updatedSession =
+        googleIdentityDataSource.restoreSession();
+
+    const currentGoogleAccountId =
+        getFirebaseGoogleAccountId(authGetCurrentUser());
+
+    if (
+        currentGoogleAccountId !== expectedGoogleAccountId ||
+        !updatedSession ||
+        updatedSession.user.id !== expectedGoogleAccountId
+    ) {
+        throw new Error('GOOGLE_IDENTITY_CHANGED_DURING_DRIVE_CONSENT');
+    }
+
+    if (!updatedSession.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
+        throw new Error('GOOGLE_DRIVE_SCOPE_NOT_PERSISTED');
+    }
+
+    return true;
+};
+
+    // Signing in/out changes the Google identity used by restore. Do not
+    // permit those transitions while an atomic snapshot import is running.
+    const authSignInWithGoogle = async (
+        ...args: Parameters<typeof authSignInWithGoogleLocal>
+    ): Promise<Awaited<ReturnType<typeof authSignInWithGoogleLocal>>> => {
+        assertAuthenticationCanChange();
+        return authSignInWithGoogleLocal(...args);
+    };
+
+    const authSignOut = async (
+        ...args: Parameters<typeof authSignOutLocal>
+    ): Promise<Awaited<ReturnType<typeof authSignOutLocal>>> => {
+        assertAuthenticationCanChange();
+        return authSignOutLocal(...args);
+    };
+    const hasGoogleDriveAccess = (): boolean =>
+    googleIdentityDataSource
+        .restoreSession()
+        ?.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE) ?? false;
+
+    const startupRecovery = createStartupRecoveryUseCase({
+        ledgerId,
+        readinessGate: appReadinessGate,
+        getCurrentUser: authGetCurrentUser,
+        getAuthenticatedGoogleAccountId: getFirebaseGoogleAccountId,
+        getCurrentAuthenticatedGoogleAccountId: () =>
+            getFirebaseGoogleAccountId(authGetCurrentUser()),
+        getNativeGoogleAccountId: () =>
+            googleIdentityDataSource.restoreSession()?.user.id ?? null,
+        resolveLocalDataOwnership,
+        claimLocalDataOwnership,
+        restoreBackupV2,
+        hasGoogleDriveAccess,
+        findLegacySpreadsheet: () =>
+            googleSpreadsheetRepository.findSpreadsheet(),
+        onRestoreOperationStateChange: (inProgress) => {
+            backupRestoreOperationInFlight = inProgress;
+        },
+    });
+
+    const resolveCurrentLocalDataOwnership =
+        startupRecovery.resolveCurrent;
+
+    const runStartupRecovery =
+        startupRecovery.retry;
+
+    const adoptLegacyLocalData =
+        startupRecovery.adoptLegacyLocalData;
+
+    const authObserveStateBase =
         createObserveAuthStateUseCase({
             authRepository,
+        });
+    const getDashboardSummary =
+        createGetDashboardSummaryUseCase({
+            accountRepository,
+            ledgerEntryRepository,
+            ledgerId,
+        });
+
+    const getRecentTransactions =
+
+        createGetRecentTransactionsUseCase({
+            accountRepository,
+            ledgerEntryRepository,
+            ledgerId,
+        });
+
+    const authObserveState = (
+        listener: Parameters<typeof authObserveStateBase>[0],
+    ): (() => void) =>
+        authObserveStateBase((user) => {
+            // Lock first, before the presentation layer sees the new user.
+            appReadinessGate.markRestorePending(
+                user
+                    ? 'AUTHENTICATED_SESSION_RECOVERY_IN_PROGRESS'
+                    : 'AUTHENTICATION_REQUIRED',
+            );
+
+            listener(user);
+
+            void startupRecovery.run(user).catch(
+                (cause: unknown) => {
+                    console.error(
+                        '[APP][STARTUP_RECOVERY_ERROR]',
+                        cause,
+                    );
+                },
+            );
         });
 
     /* ---------------------------------------------------------------------- */
@@ -667,24 +1094,25 @@ export async function createAppDependencies() {
     return {
         // Core
         ledgerId,
-        generateId,
+        appReadinessGate,
 
-        // Ledger repositories
-        accountRepository,
-        ledgerEntryRepository,
+        // Startup recovery application APIs
+        resolveCurrentLocalDataOwnership,
+        runStartupRecovery,
+        retryStartupRecovery: runStartupRecovery,
+        adoptLegacyLocalData,
 
-        // Ledger use cases
+        // Ledger application use cases
         saveTransaction,
         correctTransaction,
         createAccount,
+        generateId,
         getAccounts,
         updateAccount,
         getPersonDetails,
         getTransactionHistory,
 
-        // Money
-        moneyAccountRepository,
-        moneyBalanceRepository,
+        // Money application use cases
         createMoneyAccount,
         initializeMoneyAccounts,
         getMoneyAccounts,
@@ -692,51 +1120,35 @@ export async function createAppDependencies() {
         archiveMoneyAccount,
         getMoneyBalances,
 
-        // Voice
+        // Voice ports and use cases
         speechRecognitionRepository,
         speechOutputRepository,
         parseLedgerUtterance: parseVoiceLedgerUtterance,
 
-        // Google authentication
-        googleAuthDataSource,
-        googleAuthRepository,
-        googleIdentityDataSource,
+        // Google account application use cases
         connectGoogleAccount,
         disconnectGoogleAccount,
         getConnectedGoogleAccount,
 
-        // Connectivity
-        connectivityRepository,
-
-        // Firebase authentication
-        firebaseAuthDataSource,
-        authRepository,
+        // Firebase authentication application APIs
         authSignInWithGoogle,
         authSignOut,
         authGetCurrentUser,
         authObserveState,
 
-        // Google Sheets infrastructure
-        googleSheetsDataSource,
-        googleSpreadsheetRepository,
-        sqliteExportOutboxDataSource,
-        exportOutboxRepository,
-        syncStateRepository,
-        spreadsheetRowMapper,
-        spreadsheetSyncRepository,
-
-        // Google Sheets use cases
+        // Google Sheets application use cases
         exportLedgerToSpreadsheet,
         syncLedgerToSpreadsheet,
-        backupSettingsRepository,
         createUserSpreadsheet,
         enableSpreadsheetBackup,
         disableSpreadsheetBackup,
         getSpreadsheetBackupStatus,
         syncPendingSpreadsheetChanges,
-
-        // Automatic synchronization lifecycle
         startSpreadsheetSyncOnReconnect,
+        createBackupV2,
+        getDashboardSummary,
+        getRecentTransactions,
+        requestGoogleDriveAccess
     };
 }
 

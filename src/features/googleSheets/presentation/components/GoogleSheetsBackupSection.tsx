@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 
 import { useGoogleSheetsBackupViewModel } from '../viewmodels/useGoogleSheetsBackupViewModel';
+import { CreateBackupV2Button } from './CreateBackupV2Button';
 
 type Props = {
     language: 'en' | 'ne';
@@ -139,7 +140,7 @@ export function GoogleSheetsBackupSection({ language }: Props) {
                 <View style={styles.iconContainer}>
                     <Text style={styles.icon}>☁</Text>
                 </View>
-
+<CreateBackupV2Button />
                 <View style={styles.headerText}>
                     <Text style={styles.title}>{copy.title}</Text>
                     <Text style={styles.description}>
