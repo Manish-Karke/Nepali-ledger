@@ -23,6 +23,7 @@ export function useDashboardViewModel() {
         getDashboardSummary,
         getRecentTransactions,
         getMoneyBalances,
+        getOutstandingPeople,
     } = useAppDependencies();
 
     const readiness = useSyncExternalStore(
@@ -64,6 +65,7 @@ export function useDashboardViewModel() {
                 getDashboardSummary,
                 getRecentTransactions,
                 getMoneyBalances,
+                getOutstandingPeople,
             );
 
             // Ignore results from requests superseded by refresh, blur, or
@@ -126,8 +128,17 @@ export function useDashboardViewModel() {
         summary: isReady
             ? state.summary
             : INITIAL_DASHBOARD_VIEW_MODEL_STATE.summary,
-        recentTransactions: isReady ? state.recentTransactions : [],
+
+        recentTransactions: isReady
+            ? state.recentTransactions
+            : [],
+
+        outstandingPeople: isReady
+            ? state.outstandingPeople
+            : [],
+
         ...moneyBalanceView,
+
         isReady,
         readiness,
         isLoading: !isReady || state.isLoading,

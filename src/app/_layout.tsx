@@ -9,6 +9,7 @@ import {
 
 import { AuthProvider, useAuth } from '@/features/auth/presentation/providers/AuthProvider';
 import { AuthLoadingScreen } from '@/features/auth/presentation/screens/AuthLoadingScreen';
+import { AppHeader } from '@/shared/presentation/components/AppHeader';
 
 function AppNavigator() {
     const { user, isLoading } = useAuth();
@@ -26,34 +27,35 @@ function AppNavigator() {
 
     const isAuthenticated = user !== null;
     const isReady = readiness.phase === 'READY';
-
-    return (
-        <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Protected guard={isAuthenticated} redirectTo="/login">
-                <Stack.Protected guard={!isReady} redirectTo="/">
-                    <Stack.Screen name="startup-recovery" />
-                </Stack.Protected>
-
-                <Stack.Protected guard={isReady} redirectTo="/startup-recovery">
-                    <Stack.Screen name="index" />
-                    <Stack.Screen name="money-setup" />
-                    <Stack.Screen name="add-person" />
-                    <Stack.Screen name="add-transaction" />
-                    <Stack.Screen name="confirm-transaction" />
-                    <Stack.Screen name="explore" />
-                    <Stack.Screen name="people" />
-                    <Stack.Screen name="people/[id]" />
-                    <Stack.Screen name="transaction-history" />
-                    <Stack.Screen name="voice-test" />
-                    <Stack.Screen name="voice-transaction" />
-                </Stack.Protected>
+return (
+  <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={isAuthenticated} redirectTo="/login">
+            <Stack.Protected guard={!isReady} redirectTo="/">
+                <Stack.Screen name="startup-recovery" />
             </Stack.Protected>
 
-            <Stack.Protected guard={!isAuthenticated} redirectTo="/">
-                <Stack.Screen name="login" />
+            <Stack.Protected guard={isReady} redirectTo="/startup-recovery">
+                {/* Main application with bottom navigation */}
+                <Stack.Screen name="(tabs)" />
+
+                {/* Screens outside bottom navigation */}
+                <Stack.Screen name="people/[id]" />
+                <Stack.Screen name="money-setup" />
+                <Stack.Screen name="add-person" />
+                <Stack.Screen name="add-transaction" />
+                <Stack.Screen name="confirm-transaction" />
+                <Stack.Screen name="explore" />
+                <Stack.Screen name="voice-test" />
+                <Stack.Screen name="voice-transaction" />
             </Stack.Protected>
-        </Stack>
-    );
+        </Stack.Protected>
+
+        <Stack.Protected guard={!isAuthenticated} redirectTo="/">
+            <Stack.Screen name="login" />
+        </Stack.Protected>
+    </Stack>
+);
+
 }
 
 export default function RootLayout() {

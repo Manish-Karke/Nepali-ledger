@@ -198,6 +198,7 @@ import { createObserveAuthStateUseCase } from
 import { createStartupRecoveryUseCase } from '@/core/application/usecases/startupRecovery';
 import { createGetRecentTransactionsUseCase } from '@/features/dashboard/application/usecases/getRecentTransactions';
 import { createGetDashboardSummaryUseCase } from '@/features/dashboard/application/usecases/getDashboardSummary';
+import { createGetOutstandingPeopleUseCase } from '@/features/dashboard/application/usecases/getOutstandingPeople';
 
 type OperationFunction<TArguments extends unknown[], TResult> =
     (...args: TArguments) => TResult;
@@ -390,6 +391,12 @@ export async function createAppDependencies() {
             database,
             generateId,
             getCurrentTime,
+        });
+    const getOutstandingPeople =
+        createGetOutstandingPeopleUseCase({
+            accountRepository,
+            ledgerEntryRepository,
+            ledgerId,
         });
 
     /* ---------------------------------------------------------------------- */
@@ -950,51 +957,51 @@ export async function createAppDependencies() {
         createGetCurrentUserUseCase({
             authRepository,
         });
-        const requestGoogleDriveAccess = async (): Promise<boolean> => {
-    const expectedGoogleAccountId =
-        getFirebaseGoogleAccountId(authGetCurrentUser());
+    const requestGoogleDriveAccess = async (): Promise<boolean> => {
+        const expectedGoogleAccountId =
+            getFirebaseGoogleAccountId(authGetCurrentUser());
 
-    const initialSession =
-        googleIdentityDataSource.restoreSession();
+        const initialSession =
+            googleIdentityDataSource.restoreSession();
 
-    if (
-        !expectedGoogleAccountId ||
-        !initialSession ||
-        initialSession.user.id !== expectedGoogleAccountId
-    ) {
-        throw new Error('GOOGLE_IDENTITY_MISMATCH');
-    }
+        if (
+            !expectedGoogleAccountId ||
+            !initialSession ||
+            initialSession.user.id !== expectedGoogleAccountId
+        ) {
+            throw new Error('GOOGLE_IDENTITY_MISMATCH');
+        }
 
-    // This opens Google's incremental permission-consent flow.
-    const accessToken =
-        await googleIdentityDataSource.requestDriveAccess();
+        // This opens Google's incremental permission-consent flow.
+        const accessToken =
+            await googleIdentityDataSource.requestDriveAccess();
 
-    // User cancelled the consent dialog.
-    if (!accessToken) {
-        return false;
-    }
+        // User cancelled the consent dialog.
+        if (!accessToken) {
+            return false;
+        }
 
-    // Verify that permission was actually granted to the same account.
-    const updatedSession =
-        googleIdentityDataSource.restoreSession();
+        // Verify that permission was actually granted to the same account.
+        const updatedSession =
+            googleIdentityDataSource.restoreSession();
 
-    const currentGoogleAccountId =
-        getFirebaseGoogleAccountId(authGetCurrentUser());
+        const currentGoogleAccountId =
+            getFirebaseGoogleAccountId(authGetCurrentUser());
 
-    if (
-        currentGoogleAccountId !== expectedGoogleAccountId ||
-        !updatedSession ||
-        updatedSession.user.id !== expectedGoogleAccountId
-    ) {
-        throw new Error('GOOGLE_IDENTITY_CHANGED_DURING_DRIVE_CONSENT');
-    }
+        if (
+            currentGoogleAccountId !== expectedGoogleAccountId ||
+            !updatedSession ||
+            updatedSession.user.id !== expectedGoogleAccountId
+        ) {
+            throw new Error('GOOGLE_IDENTITY_CHANGED_DURING_DRIVE_CONSENT');
+        }
 
-    if (!updatedSession.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
-        throw new Error('GOOGLE_DRIVE_SCOPE_NOT_PERSISTED');
-    }
+        if (!updatedSession.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
+            throw new Error('GOOGLE_DRIVE_SCOPE_NOT_PERSISTED');
+        }
 
-    return true;
-};
+        return true;
+    };
 
     // Signing in/out changes the Google identity used by restore. Do not
     // permit those transitions while an atomic snapshot import is running.
@@ -1012,9 +1019,9 @@ export async function createAppDependencies() {
         return authSignOutLocal(...args);
     };
     const hasGoogleDriveAccess = (): boolean =>
-    googleIdentityDataSource
-        .restoreSession()
-        ?.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE) ?? false;
+        googleIdentityDataSource
+            .restoreSession()
+            ?.scopes.includes(GOOGLE_DRIVE_FILE_SCOPE) ?? false;
 
     const startupRecovery = createStartupRecoveryUseCase({
         ledgerId,
@@ -1148,6 +1155,7 @@ export async function createAppDependencies() {
         createBackupV2,
         getDashboardSummary,
         getRecentTransactions,
+        getOutstandingPeople,
         requestGoogleDriveAccess
     };
 }

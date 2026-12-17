@@ -19,9 +19,10 @@ import { MoneyBalanceSection } from '../components/MoneyBalanceSection';
 import { useDashboardViewModel } from '../viewmodels/useDashboardViewModel';
 import { ConnectGoogleButton } from '@/features/google/presentation/components/ConnectGoogleButton';
 import { GoogleSheetsBackupSection } from '@/features/googleSheets/presentation/components/GoogleSheetsBackupSection';
+import { OutstandingPeopleList } from '../components/OutstandingPeopleList';
 
 export default function DashboardScreen() {
-    const { language, setLanguage, t } = useLanguage();
+    const { language, t } = useLanguage();
 
     const {
         summary,
@@ -37,6 +38,7 @@ export default function DashboardScreen() {
         error,
         reload,
         refresh,
+        outstandingPeople,
     } = useDashboardViewModel();
 
     const transactionLabels = {
@@ -45,8 +47,10 @@ export default function DashboardScreen() {
         repaymentReceived: t('transactionRepaymentReceived'),
         repaymentMade: t('transactionRepaymentMade'),
     };
+const visibleOutstandingPeople = outstandingPeople.slice(0, 10);
 
     return (
+         <View style={styles.screen}>
         <ScrollView
             contentContainerStyle={styles.container}
             refreshControl={
@@ -59,27 +63,6 @@ export default function DashboardScreen() {
             <View style={styles.header}>
                 <Text style={styles.title}>{t('appName')}</Text>
 
-                <View style={styles.languageSwitch}>
-                    <Pressable
-                        onPress={() => void setLanguage('ne')}
-                        style={[
-                            styles.languageButton,
-                            language === 'ne' && styles.selectedLanguage,
-                        ]}
-                    >
-                        <Text>नेपाली</Text>
-                    </Pressable>
-
-                    <Pressable
-                        onPress={() => void setLanguage('en')}
-                        style={[
-                            styles.languageButton,
-                            language === 'en' && styles.selectedLanguage,
-                        ]}
-                    >
-                        <Text>English</Text>
-                    </Pressable>
-                </View>
             </View>
 
             <Text style={styles.greeting}>{t('greeting')}</Text>
@@ -106,9 +89,7 @@ export default function DashboardScreen() {
                 </Text>
             </Pressable>
 
-            <ConnectGoogleButton />
 
-            <GoogleSheetsBackupSection language={language} />
             <Text style={styles.heading}>{t('dashboard')}</Text>
 
             {error ? (
@@ -153,66 +134,42 @@ export default function DashboardScreen() {
 
             <Text style={styles.heading}>{t('peopleTitle')}</Text>
 
-            <SummaryCard
-                kind="amount"
-                title={t('totalLent')}
-                amountPaisa={summary.totalLentPaisa}
-                language={language}
-            />
+            <View style={styles.summaryGrid}>
+    <View style={styles.summaryColumn}>
+        <SummaryCard
+            kind="amount"
+            title={t('totalReceivable')}
+            amountPaisa={summary.totalReceivablePaisa}
+            language={language}
+            tone="positive"
+        />
+    </View>
 
-            <SummaryCard
-                kind="amount"
-                title={t('totalBorrowed')}
-                amountPaisa={summary.totalBorrowedPaisa}
-                language={language}
-            />
+    <View style={styles.summaryColumn}>
+        <SummaryCard
+            kind="amount"
+            title={t('totalPayable')}
+            amountPaisa={summary.totalPayablePaisa}
+            language={language}
+            tone="negative"
+        />
+    </View>
+</View>
 
-            <SummaryCard
-                kind="amount"
-                title={t('netOutstanding')}
-                amountPaisa={summary.netOutstandingPaisa}
-                language={language}
-            />
-
-            <SummaryCard
-                kind="count"
-                title={t('people')}
-                value={summary.peopleCount}
-            />
-
-            <View style={styles.historyHeader}>
-                <Text style={styles.heading}>
-                    {t('recentTransactions')}
-                </Text>
-
-                <Pressable
-                    onPress={() => router.push('/transaction-history')}
-                >
-                    <Text style={styles.viewAllText}>
-                        {language === 'ne' ? 'सबै हेर्नुहोस्' : 'View All'}
-                    </Text>
-                </Pressable>
-            </View>
-
-            {isLoading && recentTransactions.length === 0 ? (
-                <ActivityIndicator size="large" />
-            ) : recentTransactions.length === 0 ? (
-                <DashboardEmptyState
-                    title={t('noTransactions')}
-                    description={t('noTransactionsDescription')}
-                />
-            ) : (
-                recentTransactions.map((transaction) => (
-                    <RecentTransactionItem
-                        key={transaction.id}
-                        transaction={transaction}
-                        language={language}
-                        labels={transactionLabels}
-                    />
-                ))
-            )}
-
+<SummaryCard
+    kind="amount"
+    title={t('netOutstanding')}
+    amountPaisa={summary.netOutstandingPaisa}
+    language={language}
+/>
+<OutstandingPeopleList
+    people={visibleOutstandingPeople}
+    language={language}
+    onPersonPress={(id) => router.push(`/people/${id}`)}
+    onViewAll={() => router.push('/people')}
+/>
         </ScrollView>
+        </View>
     );
 }
 
@@ -223,6 +180,18 @@ const styles = StyleSheet.create({
         padding: 20,
         paddingTop: 60,
     },
+    screen: {
+  flex: 1,
+  backgroundColor: '#F8FAFC',
+},
+    summaryGrid: {
+    flexDirection: 'row',
+    gap: 12,
+},
+
+summaryColumn: {
+    flex: 1,
+},
     voiceTestButton: {
         backgroundColor: '#0F766E',
         padding: 16,

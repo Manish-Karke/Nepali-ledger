@@ -71,7 +71,11 @@ export const translations = {
         voiceTransactionSaved: 'कारोबार सुरक्षित भयो।',
         voiceInvalidAmount: 'कृपया सही रकम लेख्नुहोस्।',
         voiceAccountLoadRetry: 'फेरि प्रयास गर्नुहोस्',
+        // English translations
 
+        // Nepali translations
+        totalReceivable: 'कुल लिनुपर्ने रकम',
+        totalPayable: 'कुल तिर्नुपर्ने रकम',
         // Dashboard
         netOutstanding: 'खुद बाँकी रकम',
         moneyBalancesTitle: 'नगद तथा बैंक मौज्दात',
@@ -302,7 +306,8 @@ export const translations = {
         accountRequired: 'Please select a person.',
         invalidAmount: 'Please enter a valid amount.',
         invalidTransactionType: 'Invalid transaction type.',
-
+        totalReceivable: 'Total Receivable',
+        totalPayable: 'Total Payable',
         searchPeople: 'Search by name or phone number...',
         editPerson: 'Edit',
         phoneNumberPlaceholder: 'Phone number (optional)',

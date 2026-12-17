@@ -136,12 +136,12 @@ export function GoogleSheetsBackupSection({ language }: Props) {
 
     return (
         <View style={styles.container}>
-            <View style={styles.header}>
-                <View style={styles.iconContainer}>
-                    <Text style={styles.icon}>☁</Text>
-                </View>
-<CreateBackupV2Button />
-                <View style={styles.headerText}>
+           <View style={styles.header}>
+    <View style={styles.iconContainer}>
+        <Text style={styles.icon}>☁</Text>
+    </View>
+    <View style={styles.headerText}>
+        <CreateBackupV2Button />
                     <Text style={styles.title}>{copy.title}</Text>
                     <Text style={styles.description}>
                         {copy.description}
